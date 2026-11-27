@@ -48,10 +48,7 @@ pub fn read<'a>(fmt: Format, read: impl io::BufRead + 'a, s: &'a str, slurp: boo
         Format::Yaml => collect_if(slurp, yaml::parse_many(s).map(map_invalid_data)),
         Format::Csv => collect_if(slurp, tabular::read_csv(read.bytes()).map(map_invalid_data)),
         Format::Tsv => collect_if(slurp, tabular::read_tsv(read.bytes()).map(map_invalid_data)),
-        Format::LogFmt => collect_if(
-            slurp,
-            logfmt::read_logfmt(read.bytes()).map(map_invalid_data),
-        ),
+        Format::LogFmt => collect_if(slurp, logfmt::read_many(read).map(map_invalid_data)),
     }
 }
 
@@ -70,6 +67,6 @@ pub fn parse<'a>(fmt: Format, bytes: &'a Bytes, s: &'a str, slurp: bool) -> Vals
         Format::Toml | Format::Xml | Format::Yaml => read(fmt, &[][..], s, slurp),
         Format::Csv => collect_if(slurp, tabular::read_csv(iter).map(map_invalid_data)),
         Format::Tsv => collect_if(slurp, tabular::read_tsv(iter).map(map_invalid_data)),
-        Format::LogFmt => collect_if(slurp, logfmt::read_logfmt(iter).map(map_invalid_data)),
+        Format::LogFmt => collect_if(slurp, logfmt::parse_many(bytes).map(Ok)),
     }
 }

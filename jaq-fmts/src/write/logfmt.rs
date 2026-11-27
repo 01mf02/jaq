@@ -1,9 +1,6 @@
 //! logfmt support.
 //!
-//! For more details about the format see:
-//! https://www.brandur.org/logfmt
-//! https://grafana.com/docs/loki/latest/query/log_queries/#logfmt
-//! https://docs.appsignal.com/logging/formatting/logfmt
+//! See [`crate::read::logfmt`].
 
 use crate::invalid_data;
 use jaq_json::Val;

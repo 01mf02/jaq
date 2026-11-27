@@ -1,212 +1,141 @@
 //! logfmt support.
 //!
-//! For more details about the format see:
-//! https://www.brandur.org/logfmt
-//! https://grafana.com/docs/loki/latest/query/log_queries/#logfmt
-//! https://docs.appsignal.com/logging/formatting/logfmt
+//! For more details about the format, see:
+//!
+//! - <https://www.brandur.org/logfmt>
+//! - <https://grafana.com/docs/loki/latest/query/log_queries/#logfmt>
+//! - <https://docs.appsignal.com/logging/formatting/logfmt>
 
-use jaq_json::{read::parse_single_num, Map, Val};
-use std::rc::Rc;
+use super::logfmt_bytes::{parse, Pair};
+use jaq_json::{read::parse_single_num, Val};
+use std::io;
 
-#[derive(Default)]
-struct KeyVal {
-    key: Vec<u8>,
-    val: Option<Vec<u8>>,
-}
-
-struct Reader<'a, E, I: Iterator<Item = Result<u8, E>>> {
-    iter: &'a mut I,
-    open_quote: bool,
-    done: bool,
-}
-
-impl<'a, E, I: Iterator<Item = Result<u8, E>>> Reader<'a, E, I> {
-    fn new(iter: &'a mut I) -> Self {
-        Reader {
-            iter,
-            open_quote: false,
-            done: false,
-        }
-    }
-
-    fn field(&mut self) -> Result<Option<KeyVal>, E> {
-        let mut kv = KeyVal::default();
-
-        if self.open_quote && !quoted(&mut self.iter, &mut kv.key)? {
-            return Ok(None);
-        }
-
-        loop {
-            let Some(c) = self.iter.next().transpose()? else {
-                if kv.val.is_none() {
-                    return Ok(None);
-                } else {
-                    break;
-                }
-            };
-
-            match c {
-                b'"' if kv.val.as_ref().is_some_and(|v| !v.is_empty()) => {
-                    // quote in value
-                    self.open_quote = true;
-                    break;
-                }
-                b'"' => {
-                    quoted(&mut self.iter, kv.val.as_mut().unwrap_or(&mut kv.key))?;
-                }
-                b'=' => kv.val = Some(Vec::new()),
-                b'\n' => {
-                    self.done = true;
-                    break;
-                }
-                c if c.is_ascii_whitespace() => {
-                    if kv.val.is_none() {
-                        kv.key.clear();
-                    } else {
-                        break;
-                    }
-                }
-                c => kv.val.as_mut().unwrap_or(&mut kv.key).push(c),
-            }
-        }
-        Ok(Some(kv))
-    }
-
-    /// Read single log row.
-    fn row(&mut self) -> Option<Result<Val, E>> {
-        let mut map = Map::default();
-        while !self.done {
-            let pair = match self.field() {
-                Ok(Some(pair)) => pair,
-                Ok(None) => break,
-                Err(msg) => return Some(Err(msg)),
-            };
-            if self.done && pair.val.is_none() {
-                if map.is_empty() {
-                    self.done = false;
-                    continue;
-                }
-                break;
-            }
-            let key = Val::utf8_str(pair.key);
-            // TODO: what to do if val is None here?
-            let val = parse_val(pair.val.unwrap());
-            map.insert(key, val);
-        }
-        if map.is_empty() {
-            return None;
-        }
-        Some(Ok(Val::Obj(Rc::new(map))))
-    }
-}
-
-fn quoted<E>(iter: &mut impl Iterator<Item = Result<u8, E>>, acc: &mut Vec<u8>) -> Result<bool, E> {
-    acc.clear();
-    let mut escaped = false;
-    while let Some(c) = iter.next().transpose()? {
-        match c {
-            b'\\' if core::mem::take(&mut escaped) => acc.push(b'\\'),
-            b'\\' => escaped = true,
-            b'\n' => return Ok(false),
-            b'"' if !escaped => return Ok(true),
-            _ => acc.push(c),
-        }
-    }
-    Ok(false)
-}
-
-fn parse_val(val: Vec<u8>) -> Val {
-    if val.is_empty() {
+fn parse_val(val: &[u8]) -> Val {
+    if val == b"null" {
         Val::Null
     } else if val == b"true" {
         Val::Bool(true)
     } else if val == b"false" {
         Val::Bool(false)
-    } else if let Some(num) = parse_single_num(&val) {
+    } else if let Some(num) = parse_single_num(val) {
         Val::Num(num)
     } else {
-        Val::utf8_str(val)
+        let patterns = ["\\\\", "\\n", "\\r", "\\t"];
+        let replacements = ["\\", "\n", "\r", "\t"];
+        let ac = aho_corasick::AhoCorasick::new(patterns).unwrap();
+        Val::utf8_str(ac.replace_all_bytes(val, &replacements))
     }
 }
 
-/// Read rows of a logfmt file.
-pub fn read_logfmt<E>(
-    mut iter: impl Iterator<Item = Result<u8, E>>,
-) -> impl Iterator<Item = Result<Val, E>> {
-    core::iter::from_fn(move || Reader::new(&mut iter).row())
+fn val_of_row(row: Vec<Pair>) -> Val {
+    // ignore all pairs that have no value
+    let from_pair = |pair: Pair| Some((Val::utf8_str(pair.key), parse_val(&pair.val?)));
+    Val::obj(row.into_iter().filter_map(from_pair).collect())
+}
+
+/// Split input into lines, separated by `\n` or `\r\n`.
+///
+/// Omits the last line if its empty.
+fn read_lines(read: impl io::BufRead) -> impl Iterator<Item = io::Result<Vec<u8>>> {
+    let mut lines = read.split(b'\n').peekable();
+
+    core::iter::from_fn(move || {
+        let mut line = lines.next()?;
+
+        if let Ok(line) = &mut line {
+            if line.last() == Some(&b'\r') {
+                line.pop();
+            }
+
+            if line.is_empty() && lines.peek().is_none() {
+                return None;
+            }
+        }
+
+        Some(line)
+    })
+}
+
+/// Parse a sequence of logfmt values.
+pub fn parse_many(b: &[u8]) -> impl Iterator<Item = Val> + '_ {
+    use bstr::ByteSlice;
+    b.lines().map(|l| val_of_row(parse(l)))
+}
+
+/// Read a sequence of logfmt values.
+pub fn read_many(read: impl io::BufRead) -> impl Iterator<Item = io::Result<Val>> {
+    read_lines(read).map(|r| r.map(|l| val_of_row(parse(&l))))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Reader;
-    use std::io;
-
-    fn chars(s: &[u8]) -> impl Iterator<Item = io::Result<u8>> + '_ {
-        s.iter().cloned().map(io::Result::Ok)
-    }
+    use super::parse;
 
     #[test]
     fn simple() {
         let input = b"the_key=val";
-        let kv = Reader::new(&mut chars(input)).field().unwrap().unwrap();
+        let [ref kv] = parse(input)[..] else { panic!() };
         assert_eq!(kv.key, b"the_key");
-        assert_eq!(kv.val.unwrap(), b"val");
+        assert_eq!(kv.val.as_deref(), Some(b"val".as_slice()));
     }
 
     #[test]
     fn with_spaces() {
-        let input = b"\t\t   key=val \t\t  ";
-        let kv = Reader::new(&mut chars(input)).field().unwrap().unwrap();
+        let input = b"   key=val   ";
+        let [ref kv, _] = parse(input)[..] else {
+            panic!()
+        };
         assert_eq!(kv.key, b"key");
-        assert_eq!(kv.val.unwrap(), b"val");
+        assert_eq!(kv.val.as_deref(), Some(b"val".as_slice()));
     }
 
     #[test]
     fn with_garbage() {
         let input = b" \"not this\"  WRONG PI=3.1415 also_incorrect  ";
-        let kv = Reader::new(&mut chars(input)).field().unwrap().unwrap();
+        let [_, _, ref kv, _, _] = parse(input)[..] else {
+            panic!()
+        };
         assert_eq!(kv.key, b"PI");
-        assert_eq!(kv.val.unwrap(), b"3.1415");
+        assert_eq!(kv.val.as_deref(), Some(b"3.1415".as_slice()));
     }
 
     #[test]
     fn quoted_value() {
         let input = b"message=\"hello, world!\"";
-        let kv = Reader::new(&mut chars(input)).field().unwrap().unwrap();
+        let [ref kv] = parse(input)[..] else { panic!() };
         assert_eq!(kv.key, b"message");
-        assert_eq!(kv.val.unwrap(), b"hello, world!");
+        assert_eq!(kv.val.as_deref(), Some(b"hello, world!".as_slice()));
     }
 
     #[test]
     fn quoted_key() {
         let input = b"\"first name\"=Tim";
-        let kv = Reader::new(&mut chars(input)).field().unwrap().unwrap();
+        let [ref kv] = parse(input)[..] else { panic!() };
         assert_eq!(kv.key, b"first name");
-        assert_eq!(kv.val.unwrap(), b"Tim");
+        assert_eq!(kv.val.as_deref(), Some(b"Tim".as_slice()));
     }
 
     #[test]
     fn mixed_quotes() {
         let input = b"WRONG\"key\"=val\"INCORRECT\"";
-        let kv = Reader::new(&mut chars(input)).field().unwrap().unwrap();
-        assert_eq!(kv.key, b"key");
-        assert_eq!(kv.val.unwrap(), b"val");
+        let [ref kv] = parse(input)[..] else { panic!() };
+        assert_eq!(kv.key, b"WRONGkey");
+        assert_eq!(kv.val.as_deref(), Some(b"valINCORRECT".as_slice()));
     }
 
     #[test]
     fn missing_spaces() {
         // edge case: quoted fields are mixed with non-quoted and delimiting spaces are missing
         let input = b"\"key1\"=val1\"key2\"=val2";
-        let row = Reader::new(&mut chars(input)).row().unwrap().unwrap();
-        assert_eq!(row.to_string(), "{\"key1\":\"val1\",\"key2\":\"val2\"}")
+        let [ref kv] = parse(input)[..] else { panic!() };
+        assert_eq!(kv.key, b"val1key2");
+        assert_eq!(kv.val.as_deref(), Some(b"val2".as_slice()));
     }
 
     #[test]
     fn empty_key() {
-        // edge case
+        // an empty key is considered as garbage
         let input = b"\"\"=val";
-        let kv = Reader::new(&mut chars(input)).field().unwrap().unwrap();
-        assert_eq!(kv.key, b"");
-        assert_eq!(kv.val.unwrap(), b"val");
+        let [] = parse(input)[..] else { panic!() };
     }
 }

@@ -50,9 +50,7 @@ pub fn funs<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
         }),
         ("fromlogfmt", v(0), |cv| {
             bmme(then(cv.1.try_as_bytes_owned(), |s| {
-                bytes_valrs(s, |s| {
-                    Box::new(logfmt::read_logfmt(s.iter().copied().map(Ok)))
-                })
+                bytes_valrs(s, |s| Box::new(logfmt::parse_many(s).map(Ok)))
             }))
         }),
     ])
