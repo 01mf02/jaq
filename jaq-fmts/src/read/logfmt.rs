@@ -38,23 +38,22 @@ fn val_of_row(row: Vec<Pair>) -> Val {
 /// Split input into lines, separated by `\n` or `\r\n`.
 ///
 /// Omits the last line if its empty.
-fn read_lines(read: impl io::BufRead) -> impl Iterator<Item = io::Result<Vec<u8>>> {
-    let mut lines = read.split(b'\n').peekable();
-
+fn read_lines(mut read: impl io::BufRead) -> impl Iterator<Item = io::Result<Vec<u8>>> {
     core::iter::from_fn(move || {
-        let mut line = lines.next()?;
-
-        if let Ok(line) = &mut line {
-            if line.last() == Some(&b'\r') {
-                line.pop();
+        let mut line = Vec::new();
+        match read.read_until(b'\n', &mut line) {
+            Ok(0) => None,
+            Ok(_n) => {
+                if line.last() == Some(&b'\n') {
+                    line.pop();
+                    if line.last() == Some(&b'\r') {
+                        line.pop();
+                    }
+                }
+                Some(Ok(line))
             }
-
-            if line.is_empty() && lines.peek().is_none() {
-                return None;
-            }
+            Err(e) => Some(Err(e)),
         }
-
-        Some(line)
     })
 }
 
