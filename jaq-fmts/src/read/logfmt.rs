@@ -10,26 +10,28 @@ use super::logfmt_bytes::{parse, Pair};
 use jaq_json::{read::parse_single_num, Val};
 use std::io;
 
-fn parse_val(val: &[u8]) -> Val {
+fn parse_val(val: Vec<u8>) -> Val {
     if val == b"null" {
         Val::Null
     } else if val == b"true" {
         Val::Bool(true)
     } else if val == b"false" {
         Val::Bool(false)
-    } else if let Some(num) = parse_single_num(val) {
+    } else if let Some(num) = parse_single_num(&val) {
         Val::Num(num)
-    } else {
+    } else if val.contains(&b'\\') {
         let patterns = ["\\\\", "\\n", "\\r", "\\t"];
         let replacements = ["\\", "\n", "\r", "\t"];
         let ac = aho_corasick::AhoCorasick::new(patterns).unwrap();
-        Val::utf8_str(ac.replace_all_bytes(val, &replacements))
+        Val::utf8_str(ac.replace_all_bytes(&val, &replacements))
+    } else {
+        Val::utf8_str(val)
     }
 }
 
 fn val_of_row(row: Vec<Pair>) -> Val {
     // ignore all pairs that have no value
-    let from_pair = |pair: Pair| Some((Val::utf8_str(pair.key), parse_val(&pair.val?)));
+    let from_pair = |pair: Pair| Some((Val::utf8_str(pair.key), parse_val(pair.val?)));
     Val::obj(row.into_iter().filter_map(from_pair).collect())
 }
 
