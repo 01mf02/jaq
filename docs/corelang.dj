@@ -511,6 +511,7 @@ For example:
 
 It yields the same outputs as [`recurse`](#recurse).
 
+
 ## Unary
 
 A unary filter takes a single argument.
@@ -547,7 +548,6 @@ however, that filter yields no output, as we can see by
 `(-[])? --> `.
 
 :::
-
 
 
 ## Binary (complex)
@@ -882,8 +882,8 @@ The filter `$x - $y` subtracts `$y` from `$x` as follows:
   `[1, 2, 3, 4] - [2, 4] --> [1, 3]`.
 - Subtracting anything else yields an error.
 
-{#mul-div}
-### Multiplication / division (`*`, `/`)
+{#mul-div-mod}
+### Multiplication / division / modulus (`*`, `/`, `%`)
 
 The filter `$x * $y` multiplies two values as follows:
 
@@ -915,6 +915,16 @@ The filter `$x / $y` divides two values as follows:
   For example,
   `"🧑‍🔬 is 🤔" / "" --> ["🧑","‍","🔬"," ","i","s"," ","🤔"]`.
 
+The filter `$x % $y` calculates the modulus of two numbers,
+and fails for anything else.
+For example,
+`5 % 2 --> 1`.
+Any of the two numbers can also be a floating-point number;
+however, the result of this may be unexpected.
+For example,
+`5.1 % 2 --> 1.0999999999999996` and
+`5.5 % 2 --> 1.5`.
+
 ::: Advanced
 
 You can round-trip string division with `join($y)`.
@@ -933,20 +943,6 @@ in jaq, `n / 0` yields
 `-infinite` if `n < 0`.
 jaq's behaviour is closer to the IEEE standard for floating-point arithmetic (IEEE 754).
 :::
-
-{#mod}
-### Modulus (`%`)
-
-The filter `$x % $y` calculates the modulus of two numbers,
-and fails for anything else.
-For example,
-`5 % 2 --> 1`.
-Any of the two numbers can also be a floating-point number;
-however, the result of this may be unexpected.
-For example,
-`5.1 % 2 --> 1.0999999999999996` and
-`5.5 % 2 --> 1.5`.
-
 
 
 ## Keywords
