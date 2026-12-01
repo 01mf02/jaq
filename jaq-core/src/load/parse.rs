@@ -858,15 +858,14 @@ impl<S> prec_climb::Op for BinaryOp<S> {
             Self::Pipe(None) => 0,
             Self::Comma => 1,
             Self::Pipe(Some(_)) => 2,
-            Self::Assign | Self::Update | Self::UpdateMath(_) | Self::UpdateAlt => 3,
-            Self::Alt => 4,
-            Self::Or => Self::Alt.precedence() + 1,
+            Self::Alt => 3,
+            Self::Assign | Self::Update | Self::UpdateMath(_) | Self::UpdateAlt => 4,
+            Self::Or => Self::Assign.precedence() + 1,
             Self::And => Self::Or.precedence() + 1,
             Self::Cmp(Cmp::Eq | Cmp::Ne) => Self::And.precedence() + 1,
             Self::Cmp(Cmp::Lt | Cmp::Gt | Cmp::Le | Cmp::Ge) => Self::And.precedence() + 2,
             Self::Math(Math::Add | Math::Sub) => Self::And.precedence() + 3,
-            Self::Math(Math::Mul | Math::Div) => Self::Math(Math::Add).precedence() + 1,
-            Self::Math(Math::Rem) => Self::Math(Math::Mul).precedence() + 1,
+            Self::Math(Math::Mul | Math::Div | Math::Rem) => Self::Math(Math::Add).precedence() + 1,
         }
     }
 
