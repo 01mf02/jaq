@@ -1,5 +1,6 @@
 # Conversion
-def totype(p; e): if p then . else fromjson | if p then . else e end end;
+def single(f; e): [f] | if length == 1 then .[] else e end;
+def totype(p; e): if p then . else single(fromjson; e) | if p then . else e end end;
 def tonumber : totype(isnumber ; error("cannot parse as number" ));
 def toboolean: totype(isboolean; error("cannot parse as boolean"));
 
