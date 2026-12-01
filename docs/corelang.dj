@@ -612,6 +612,19 @@ That means that:
 - `(1,  2) as $x | [$x]  --> [1] [2]`.
 :::
 
+{#alternation}
+### Alternation (`//`)
+
+The filter `f // g` runs `f` and yields
+all its outputs whose [boolean value](#booleans) is `true`; that is,
+all outputs that are neither `null` nor `false`.
+If `f` yields no such outputs, then this filter yields the outputs of `g`.
+For example:
+
+- `(null, 1, false, 2) // (3, 4) --> 1 2`
+- `(null, false) // (3, 4) --> 3 4`
+- `empty // 3 --> 3`
+
 {#plain-assignment}
 ### Plain assignment (`=`)
 
@@ -676,19 +689,6 @@ For example:
 [4, 2, 3]
 [5, 2, 3]
 ```
-
-{#alternation}
-### Alternation (`//`)
-
-The filter `f // g` runs `f` and yields
-all its outputs whose [boolean value](#booleans) is `true`; that is,
-all outputs that are neither `null` nor `false`.
-If `f` yields no such outputs, then this filter yields the outputs of `g`.
-For example:
-
-- `(null, 1, false, 2) // (3, 4) --> 1 2`
-- `(null, false) // (3, 4) --> 3 4`
-- `empty // 3 --> 3`
 
 {#logic}
 ### Logic (`or`, `and`)
