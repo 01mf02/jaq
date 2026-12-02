@@ -2,7 +2,7 @@
 //!
 //! This is an adapted version of
 //! <https://github.com/brandur/logfmt/blob/a9b2c1a225b023cabc8bfd456040dfc466ae4c11/src/lib.rs>
-//! that can deal with non-UTF-8 strings.
+//! that can deal with non-UTF-8 strings and interprets `\\` as `\`.
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pair {
@@ -58,21 +58,15 @@ pub fn parse(message: &[u8]) -> Vec<Pair> {
                     garbage = true;
                 }
             }
-            (true, b'\\') => {
+            (true, b'\\') if !escape => {
                 escape = true;
             }
-            (_, b'"') => {
-                if escape {
-                    buf.push(*c);
-                    escape = false;
-                } else {
-                    quoted = !quoted;
-                }
+            (_, b'"') if !escape => {
+                quoted = !quoted;
             }
             _ => {
-                // if the last character we read was an escape, but this
-                // character was not a quote, then store the escape back into the
-                // buffer
+                // if the last character we read was an escape,
+                // then store the escape back into the buffer
                 if escape {
                     buf.push(b'\\');
                     escape = false;

@@ -86,15 +86,13 @@ impl Value<'_> {
 }
 
 fn write_str(s: &[u8], w: &mut dyn io::Write) -> io::Result<()> {
-    let pats = ["\n", "\r", "\t", "\\", "\""];
-    let reps = ["\\n", "\\r", "\\t", "\\\\", "\\\""];
-
-    let chars = pats.map(|c| *c.as_bytes().first().unwrap());
+    use crate::read::logfmt::{ESCAPED, UNESCAPED};
+    let chars = UNESCAPED.map(|c| *c.as_bytes().first().unwrap());
     let is_special = |c: &u8| matches!(*c, b'=' | b' ') || chars.contains(c);
     if s.iter().any(is_special) {
-        let ac = aho_corasick::AhoCorasick::new(pats).unwrap();
+        let ac = aho_corasick::AhoCorasick::new(UNESCAPED).unwrap();
         write!(w, "\"")?;
-        w.write_all(&ac.replace_all_bytes(s, &reps))?;
+        w.write_all(&ac.replace_all_bytes(s, &ESCAPED))?;
         write!(w, "\"")
     } else {
         w.write_all(s)

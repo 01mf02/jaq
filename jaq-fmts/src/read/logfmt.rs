@@ -10,6 +10,9 @@ use super::logfmt_bytes::{parse, Pair};
 use jaq_json::{read::parse_single_num, Val};
 use std::io;
 
+pub(crate) const UNESCAPED: [&str; 5] = ["\n", "\r", "\t", "\\", "\""];
+pub(crate) const ESCAPED: [&str; 5] = ["\\n", "\\r", "\\t", "\\\\", "\\\""];
+
 fn parse_val(val: Vec<u8>) -> Val {
     if val == b"null" {
         Val::Null
@@ -20,10 +23,8 @@ fn parse_val(val: Vec<u8>) -> Val {
     } else if let Some(num) = parse_single_num(&val) {
         Val::Num(num)
     } else if val.contains(&b'\\') {
-        let patterns = ["\\\\", "\\n", "\\r", "\\t"];
-        let replacements = ["\\", "\n", "\r", "\t"];
-        let ac = aho_corasick::AhoCorasick::new(patterns).unwrap();
-        Val::utf8_str(ac.replace_all_bytes(&val, &replacements))
+        let ac = aho_corasick::AhoCorasick::new(ESCAPED).unwrap();
+        Val::utf8_str(ac.replace_all_bytes(&val, &UNESCAPED))
     } else {
         Val::utf8_str(val)
     }
