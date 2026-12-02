@@ -53,7 +53,7 @@ pub enum Format {
 
 impl Format {
     /// List of all currently supported formats.
-    pub const ALL: &str = "raw, raw0, json, cbor, yaml, toml, xml, csv, tsv, logfmt";
+    pub const ALL: &str = "raw, raw0, json, cbor, yaml, toml, xml, logfmt, csv, tsv";
 
     /// Determine a file format from a path.
     pub fn determine(path: &std::path::Path) -> Option<Self> {

@@ -1723,6 +1723,15 @@ yields a corresponding text string.
 "<?xml version=\"1.0\"?><html><body xmlns=\"http://www.w3.org/1999/xhtml\">Hello HTML!</body></html>"
 ```
 
+### `fromlogfmt`, `tologfmt`
+
+The filter `fromlogfmt` takes a  string and yields each logfmt row as an object.
+The filter   `tologfmt` takes an object and yields a logfmt string.
+For example:
+
+- `"one=1 two=2\nthree=3" | fromlogfmt --> {"one": 1, "two": 2} {"three": 3}`
+- `{one: 1, two: 2}       |   tologfmt --> "one=1 two=2"`
+
 ### `fromcsv`, `tocsv`
 
 The filter `fromcsv` takes a string and yields each CSV row as an array of values.
@@ -1822,15 +1831,6 @@ For CSV, only the values `[]` and `[null]` are undistinguishable, i.e.:
 - `[    ] | tocsv --> ""`
 - `[null] | tocsv --> ""`
 :::
-
-### `fromlogfmt`, `tologfmt`
-
-The filter `fromlogfmt` takes a string and yields each logfmt row as an object.
-Any value other than a key/value pair is ignored.
-For example, `"one=1 two=2 ignore_me" | fromlogfmt --> {"one": 1, "two": 2}`.
-
-The filter `tologfmt` takes an object and yields a logfmt string.
-For example, `"{one: 1, two: 2} | tologfmt --> "one=1 two=2"`.
 
 ## Date & Time
 
