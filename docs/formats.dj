@@ -487,6 +487,13 @@ here is newline
 , quote", and backslash\
 ```
 
+We can concatenate inline and quoted strings:
+
+```
+$ echo 'her" ❤"=breaking" in "front" of "me' | jaq -c --from logfmt
+{"her ❤":"breaking in front of me"}
+```
+
 jaq ignores keys without a corresponding value:
 
 ```
