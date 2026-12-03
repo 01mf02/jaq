@@ -174,7 +174,7 @@ fn base<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
             let fail = || parse_fail_simp(&cv.1, "number");
             bome(match &cv.1 {
                 Val::Num(_) => Ok(cv.1),
-                Val::TStr(s) => read::parse_single_num(&s).map(Val::Num).ok_or_else(fail),
+                Val::TStr(s) => read::parse_single_num(s).map(Val::Num).ok_or_else(fail),
                 _ => Err(fail()),
             })
         }),
