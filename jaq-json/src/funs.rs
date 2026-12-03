@@ -122,6 +122,10 @@ fn parse_fail(i: &impl fmt::Display, fmt: &str, e: impl fmt::Display) -> Error {
     Error::str(format_args!("cannot parse {i} as {fmt}: {e}"))
 }
 
+fn parse_fail_simp(i: &impl fmt::Display, fmt: &str) -> Error {
+    Error::str(format_args!("cannot parse {i} as {fmt}"))
+}
+
 self_cell::self_cell!(
     struct BytesValRs {
         owner: Bytes,
@@ -157,6 +161,22 @@ fn base<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
                 let fail = move |r: Result<_, _>| r.map_err(|e| parse_fail(&cv.1, "JSON", e));
                 bytes_valrs(s, |s| Box::new(read::parse_many(s).map(fail)))
             }))
+        }),
+        ("toboolean", v(0), |cv| {
+            bome(match cv.1 {
+                Val::Bool(_) => Ok(cv.1),
+                Val::TStr(s) if **s == *b"true" => Ok(Val::Bool(true)),
+                Val::TStr(s) if **s == *b"false" => Ok(Val::Bool(false)),
+                _ => Err(parse_fail_simp(&cv.1, "boolean")),
+            })
+        }),
+        ("tonumber", v(0), |cv| {
+            let fail = || parse_fail_simp(&cv.1, "number");
+            bome(match &cv.1 {
+                Val::Num(_) => Ok(cv.1),
+                Val::TStr(s) => read::parse_single_num(s).map(Val::Num).ok_or_else(fail),
+                _ => Err(fail()),
+            })
         }),
         ("tojson", v(0), |cv| bome(Ok(Val::utf8_str(cv.1.to_json())))),
         ("tobytes", v(0), |cv| {

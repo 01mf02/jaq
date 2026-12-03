@@ -1,8 +1,3 @@
-# Conversion
-def totype(p; e): if p then . else fromjson | if p then . else e end end;
-def tonumber : totype(isnumber ; error("cannot parse as number" ));
-def toboolean: totype(isboolean; error("cannot parse as boolean"));
-
 # Arrays
 def transpose: [range([.[] | length] | max) as $i | [.[][$i]]];
 
