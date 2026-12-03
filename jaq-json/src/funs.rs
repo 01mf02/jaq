@@ -164,19 +164,19 @@ fn base<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
         }),
         ("toboolean", v(0), |cv| {
             bome(match cv.1 {
+                Val::Bool(_) => Ok(cv.1),
                 Val::TStr(s) if **s == *b"true" => Ok(Val::Bool(true)),
                 Val::TStr(s) if **s == *b"false" => Ok(Val::Bool(false)),
                 _ => Err(parse_fail_simp(&cv.1, "boolean")),
             })
         }),
         ("tonumber", v(0), |cv| {
-            bome(
-                cv.1.as_utf8_bytes_owned()
-                    .as_deref()
-                    .and_then(read::parse_single_num)
-                    .map(Val::Num)
-                    .ok_or_else(|| parse_fail_simp(&cv.1, "number")),
-            )
+            let fail = || parse_fail_simp(&cv.1, "number");
+            bome(match &cv.1 {
+                Val::Num(_) => Ok(cv.1),
+                Val::TStr(s) => read::parse_single_num(&s).map(Val::Num).ok_or_else(fail),
+                _ => Err(fail()),
+            })
         }),
         ("tojson", v(0), |cv| bome(Ok(Val::utf8_str(cv.1.to_json())))),
         ("tobytes", v(0), |cv| {
