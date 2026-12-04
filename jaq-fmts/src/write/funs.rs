@@ -46,10 +46,10 @@ pub fn funs<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
         ("@tsv", v(0), |cv| ser!(cv, "TSV", tabular::Row, write_tsv)),
         ("tologfmt", v(0), |cv| {
             let ser = logfmt::Row::try_from(&cv.1).map_err(|e| serialise_fail(&cv.1, "logfmt", e));
-            bome(ser.and_then(|row| {
+            bome(ser.map(|row| {
                 let mut buf = Vec::new();
                 row.write(&mut buf).unwrap();
-                Ok(Val::utf8_str(buf))
+                Val::utf8_str(buf)
             }))
         }),
     ])
