@@ -12,6 +12,7 @@ You can load and write data in these formats using either:
 The command-line options `--from` and `--to` always yield
 better or equal performance than the corresponding filters.
 
+
 ## JSON
 
 [JSON](https://www.json.org) (JavaScript Object Notation)
@@ -20,6 +21,7 @@ is specified in [RFC 8259](https://datatracker.ietf.org/doc/html/rfc8259).
 jaq can read all valid JSON values; however, like `jq`,
 it also accepts certain values that are invalid JSON.
 This set of values is documented in the [XJON](#xjon) section.
+
 
 ## XJON
 
@@ -84,6 +86,7 @@ NaN
 b"Bytes"
 {1:2}
 ```
+
 
 ## YAML
 
@@ -426,6 +429,95 @@ $ jaq . examples/test.xhtml
 
 The output contains several values consisting only of whitespace, such as `"\n    "`.
 These are conserved by jaq because XML is a whitespace-sensitive format.
+
+
+## logfmt
+
+[logfmt](https://www.brandur.org/logfmt) is data format for structured logs.
+It has the following structure:
+
+- A logfmt file  consists of *rows* separated by newlines.
+- A logfmt row   consists of *fields* separated by spaces (` `).
+- A logfmt field consists of a key/value pair separated by an equals sign (`=`).
+- A logfmt key/value consists of a sequence of inline and quoted strings.
+- An inline string may contain any characters except for
+  newlines, spaces, equal signs, and quotes (`"`).
+- A  quoted string starts and ends with a quote and may contain any characters except for
+  newlines, quotes, and backslashes (`\`).
+  These characters may be encoded by `\n`, `\"`, and `\\`, respectively.
+- Everything else but the key/value pairs in the logfmt row is ignored.
+
+For example:
+
+```
+at=info method=GET path=/ host=mutelight.org fwd="124.133.52.161"
+  dyno=web.2 connect=4ms service=8ms status=200 bytes=1653
+```
+
+jaq supports reading and writing logfmt data.
+jaq serialises logfmt rows from objects
+whose keys are strings and
+whose values are null, booleans, numbers, or text strings.
+It fails on all other kinds of inputs.
+For example:
+
+```
+$ jaq -n --to logfmt '{a: null, b: true, c: 1, d: "Hi!"}'
+a=null b=true c=1 d=Hi!
+$ jaq -n --to logfmt '{}'
+
+```
+
+We can read the logfmt output back:
+
+```
+$ echo 'a=null b=true c=1 d=Hi!' | jaq -c --from logfmt
+{"a":null,"b":true,"c":1,"d":"Hi!"}
+$ echo '' | jaq -c --from logfmt
+{}
+```
+
+jaq attempts to write strings as inline strings,
+falling back to quoted strings only if necessary:
+
+```
+$ jaq -n --to logfmt '{foo: "here is newline\n, quote\", and backslash\\"}'
+foo="here is newline\n, quote\", and backslash\\"
+$ echo 'foo="here is newline\n, quote\", and backslash\\"' | jaq -r --from logfmt '.foo'
+here is newline
+, quote", and backslash\
+```
+
+We can concatenate inline and quoted strings:
+
+```
+$ echo 'her" ❤"=breaking" in "front" of "me' | jaq -c --from logfmt
+{"her ❤":"breaking in front of me"}
+```
+
+jaq ignores keys without a corresponding value:
+
+```
+$ echo 'foo=bar ignore_me baz=qux' | jaq -c --from logfmt
+{"foo":"bar","baz":"qux"}
+```
+
+::: Advanced
+All logfmt values are strings, meaning that e.g. the jaq values
+`null`/`"null"` and `1`/`"1"` are serialised the same way.
+This limits round-tripping; in particular,
+a value serialised as logfmt by jaq
+can be deserialised to the original value by jaq if
+no logfmt value is equivalent to a valid JSON representation of
+null, booleans, or numbers.
+In the following example, `null` and `"null"` are both mapped to `null`,
+effectively destroying round-tripping:
+
+```
+$ jaq -n --to logfmt '{a: null, b: "null"}' | jaq -c --from logfmt
+{"a":null,"b":null}
+```
+:::
 
 
 ## CSV / TSV
