@@ -44,8 +44,14 @@ pub fn parse_single(slice: &[u8]) -> Result<Val, Error> {
 pub fn parse_many(slice: &[u8]) -> impl Iterator<Item = Result<Val, Error>> + '_ {
     let offset = |rest: &[u8]| rest.as_ptr() as usize - slice.as_ptr() as usize;
     let mut lexer = SliceLexer::new(slice);
+    let mut failed = false;
     core::iter::from_fn(move || {
-        Some(parse(ws_tk(&mut lexer)?, &mut lexer).map_err(|e| Error(offset(lexer.as_slice()), e)))
+        if failed {
+            return None;
+        };
+        let r = parse(ws_tk(&mut lexer)?, &mut lexer).map_err(|e| Error(offset(lexer.as_slice()), e));
+        failed = r.is_err();
+        Some(r)
     })
 }
 
