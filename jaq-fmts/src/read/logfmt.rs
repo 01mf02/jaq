@@ -98,6 +98,14 @@ mod tests {
     }
 
     #[test]
+    fn multi_eq() {
+        let input = b"a=b=c";
+        let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
+        assert_eq!(kv.key, b"b");
+        assert_eq!(kv.val.as_deref(), Some(b"c".as_slice()));
+    }
+
+    #[test]
     fn quoted_value() {
         let input = b"message=\"hello, world!\"";
         let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
