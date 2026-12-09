@@ -32,7 +32,8 @@ pub fn parse(message: &[u8]) -> Vec<Pair> {
     let mut garbage = false;
     let mut quoted = false;
 
-    for c in message {
+    // terminate with a space to push to pairs at the end
+    for c in message.iter().chain(&[b' ']) {
         match (quoted, c) {
             (false, b' ') => {
                 if !buf.is_empty() {
@@ -74,12 +75,6 @@ pub fn parse(message: &[u8]) -> Vec<Pair> {
                 buf.push(*c);
             }
         }
-    }
-
-    // and process one final time at the end of the message to get the last
-    // data point
-    if !garbage {
-        pairs.push(complete_pair(buf, pair));
     }
 
     pairs
