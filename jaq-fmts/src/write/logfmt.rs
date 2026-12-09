@@ -32,7 +32,7 @@ impl Display for Error {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         match self {
             Self::Row(v) => write!(f, "logfmt rows must be objects, found: {v}"),
-            Self::Key(v) => write!(f, "logfmt keys must be strings, found: {v}"),
+            Self::Key(v) => write!(f, "logfmt keys must be non-empty strings, found: {v}"),
             Self::Val(v) => write!(f, "could not encode {v} as logfmt value"),
         }
     }
@@ -45,11 +45,11 @@ impl<'a> TryFrom<&'a Val> for Row<'a> {
             Val::Null => Ok(Value::Null),
             Val::Bool(b) => Ok(Value::Bool(*b)),
             Val::Num(n) => Ok(Value::Num(n)),
-            Val::TStr(s) => Ok(Value::Str(s)),
+            Val::TStr(s) if !s.is_empty() => Ok(Value::Str(s)),
             _ => Err(Error::Val(v.clone())),
         };
         let from_field = |(k, v): (&'a Val, &'a Val)| match k {
-            Val::TStr(k) => Ok((&**k, from_val(v)?)),
+            Val::TStr(k) if !k.is_empty() => Ok((&**k, from_val(v)?)),
             _ => Err(Error::Key(k.clone())),
         };
         match v {
