@@ -1,0 +1,77 @@
+//! Low-level logfmt line parser.
+//!
+//! This is an adapted version of
+//! <https://github.com/brandur/logfmt/blob/a9b2c1a225b023cabc8bfd456040dfc466ae4c11/src/lib.rs>
+//! that can deal with non-UTF-8 strings and interprets `\\` as `\`.
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pair {
+    pub key: Vec<u8>,
+    pub val: Option<Vec<u8>>,
+}
+
+fn complete_pair(buf: Vec<u8>, pair: Option<Pair>) -> Pair {
+    match pair {
+        Some(Pair { key: k, val: _ }) => Pair {
+            key: k,
+            val: Some(buf),
+        },
+        None => Pair {
+            key: buf,
+            val: None,
+        },
+    }
+}
+
+pub fn parse(message: &[u8]) -> impl Iterator<Item = Pair> + '_ {
+    let mut pair: Option<Pair> = None;
+    let mut buf = Vec::new();
+
+    let mut escape = false;
+    let mut garbage = false;
+    let mut quoted = false;
+
+    // terminate with a space to return final pair
+    message.iter().chain(&[b' ']).filter_map(move |c| {
+        match (quoted, c) {
+            (false, b' ') => {
+                if !buf.is_empty() {
+                    if !garbage {
+                        // the buffer that we just processed is either a value
+                        // or a valueless key depending on the current state of
+                        // `pair`
+                        return Some(complete_pair(core::mem::take(&mut buf), pair.take()));
+                    }
+                    buf = Vec::new();
+                }
+                garbage = false;
+            }
+            (false, b'=') => {
+                if !buf.is_empty() {
+                    pair = Some(Pair {
+                        key: core::mem::take(&mut buf),
+                        val: None,
+                    });
+                } else {
+                    garbage = true;
+                }
+            }
+            (true, b'\\') if !escape => {
+                escape = true;
+            }
+            (_, b'"') if !escape => {
+                quoted = !quoted;
+            }
+            _ => {
+                // if the last character we read was an escape,
+                // then store the escape back into the buffer
+                if escape {
+                    buf.push(b'\\');
+                    escape = false;
+                }
+                buf.push(*c);
+            }
+        };
+        None
+    })
+}
