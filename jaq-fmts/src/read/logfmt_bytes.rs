@@ -23,17 +23,16 @@ fn complete_pair(buf: Vec<u8>, pair: Option<Pair>) -> Pair {
     }
 }
 
-pub fn parse(message: &[u8]) -> Vec<Pair> {
+pub fn parse(message: &[u8]) -> impl Iterator<Item = Pair> + '_ {
     let mut pair: Option<Pair> = None;
-    let mut pairs: Vec<Pair> = Vec::new();
     let mut buf = Vec::new();
 
     let mut escape = false;
     let mut garbage = false;
     let mut quoted = false;
 
-    // terminate with a space to push to pairs at the end
-    for c in message.iter().chain(&[b' ']) {
+    // terminate with a space to return final pair
+    message.iter().chain(&[b' ']).filter_map(move |c| {
         match (quoted, c) {
             (false, b' ') => {
                 if !buf.is_empty() {
@@ -41,8 +40,7 @@ pub fn parse(message: &[u8]) -> Vec<Pair> {
                         // the buffer that we just processed is either a value
                         // or a valueless key depending on the current state of
                         // `pair`
-                        pairs.push(complete_pair(buf, pair));
-                        pair = None;
+                        return Some(complete_pair(core::mem::take(&mut buf), pair.take()));
                     }
                     buf = Vec::new();
                 }
@@ -51,10 +49,9 @@ pub fn parse(message: &[u8]) -> Vec<Pair> {
             (false, b'=') => {
                 if !buf.is_empty() {
                     pair = Some(Pair {
-                        key: buf,
+                        key: core::mem::take(&mut buf),
                         val: None,
                     });
-                    buf = Vec::new();
                 } else {
                     garbage = true;
                 }
@@ -74,8 +71,7 @@ pub fn parse(message: &[u8]) -> Vec<Pair> {
                 }
                 buf.push(*c);
             }
-        }
-    }
-
-    pairs
+        };
+        None
+    })
 }

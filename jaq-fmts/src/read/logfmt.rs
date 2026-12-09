@@ -30,10 +30,10 @@ fn parse_val(val: Vec<u8>) -> Val {
     }
 }
 
-fn val_of_row(row: Vec<Pair>) -> Val {
+fn val_of_row(row: impl Iterator<Item = Pair>) -> Val {
     // ignore all pairs that have no value
     let from_pair = |pair: Pair| Some((Val::utf8_str(pair.key), parse_val(pair.val?)));
-    Val::obj(row.into_iter().filter_map(from_pair).collect())
+    Val::obj(row.filter_map(from_pair).collect())
 }
 
 /// Split input into lines, separated by `\n` or `\r\n`.
@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn simple() {
         let input = b"the_key=val";
-        let [ref kv] = parse(input)[..] else { panic!() };
+        let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(kv.key, b"the_key");
         assert_eq!(kv.val.as_deref(), Some(b"val".as_slice()));
     }
@@ -84,9 +84,7 @@ mod tests {
     #[test]
     fn with_spaces() {
         let input = b"   key=val   ";
-        let [ref kv, _] = parse(input)[..] else {
-            panic!()
-        };
+        let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(kv.key, b"key");
         assert_eq!(kv.val.as_deref(), Some(b"val".as_slice()));
     }
@@ -94,9 +92,7 @@ mod tests {
     #[test]
     fn with_garbage() {
         let input = b" \"not this\"  WRONG PI=3.1415 also_incorrect  ";
-        let [_, _, ref kv, _, _] = parse(input)[..] else {
-            panic!()
-        };
+        let [_, _, kv, _] = parse(input).collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(kv.key, b"PI");
         assert_eq!(kv.val.as_deref(), Some(b"3.1415".as_slice()));
     }
@@ -104,7 +100,7 @@ mod tests {
     #[test]
     fn quoted_value() {
         let input = b"message=\"hello, world!\"";
-        let [ref kv] = parse(input)[..] else { panic!() };
+        let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(kv.key, b"message");
         assert_eq!(kv.val.as_deref(), Some(b"hello, world!".as_slice()));
     }
@@ -112,7 +108,7 @@ mod tests {
     #[test]
     fn quoted_key() {
         let input = b"\"first name\"=Tim";
-        let [ref kv] = parse(input)[..] else { panic!() };
+        let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(kv.key, b"first name");
         assert_eq!(kv.val.as_deref(), Some(b"Tim".as_slice()));
     }
@@ -120,7 +116,7 @@ mod tests {
     #[test]
     fn mixed_quotes() {
         let input = b"WRONG\"key\"=val\"INCORRECT\"";
-        let [ref kv] = parse(input)[..] else { panic!() };
+        let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(kv.key, b"WRONGkey");
         assert_eq!(kv.val.as_deref(), Some(b"valINCORRECT".as_slice()));
     }
@@ -129,7 +125,7 @@ mod tests {
     fn missing_spaces() {
         // edge case: quoted fields are mixed with non-quoted and delimiting spaces are missing
         let input = b"\"key1\"=val1\"key2\"=val2";
-        let [ref kv] = parse(input)[..] else { panic!() };
+        let [kv] = parse(input).collect::<Vec<_>>().try_into().unwrap();
         assert_eq!(kv.key, b"val1key2");
         assert_eq!(kv.val.as_deref(), Some(b"val2".as_slice()));
     }
@@ -138,6 +134,6 @@ mod tests {
     fn empty_key() {
         // an empty key is considered as garbage
         let input = b"\"\"=val";
-        let [] = parse(input)[..] else { panic!() };
+        let [] = parse(input).collect::<Vec<_>>().try_into().unwrap();
     }
 }
