@@ -494,10 +494,11 @@ $ echo 'her" ❤"=breaking" in "front" of "me' | jaq -c --from logfmt
 {"her ❤":"breaking in front of me"}
 ```
 
-jaq ignores keys without a corresponding value:
+jaq ignores invalid fields, such as fields with
+empty keys/values or keys not followed by an equals sign:
 
 ```
-$ echo 'foo=bar ignore_me baz=qux' | jaq -c --from logfmt
+$ echo 'foo=bar =empty_key no_eq empty_val= baz=qux' | jaq -c --from logfmt
 {"foo":"bar","baz":"qux"}
 ```
 
