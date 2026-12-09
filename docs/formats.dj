@@ -456,8 +456,9 @@ at=info method=GET path=/ host=mutelight.org fwd="124.133.52.161"
 jaq supports reading and writing logfmt data.
 jaq serialises logfmt rows from objects
 whose keys are strings and
-whose values are null, booleans, numbers, or text strings.
-It fails on all other kinds of inputs.
+whose values are null, booleans, numbers, or strings.
+Strings must be non-empty text strings.
+Serialisation fails on all other kinds of inputs.
 For example:
 
 ```
