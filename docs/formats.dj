@@ -445,7 +445,6 @@ It has the following structure:
 - A  quoted string starts and ends with a quote and may contain any characters except for
   newlines, quotes, and backslashes (`\`).
   These characters may be encoded by `\n`, `\"`, and `\\`, respectively.
-- Everything else but the key/value pairs in the logfmt row is ignored.
 
 For example:
 
