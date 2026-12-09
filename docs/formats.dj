@@ -436,10 +436,10 @@ These are conserved by jaq because XML is a whitespace-sensitive format.
 [logfmt](https://www.brandur.org/logfmt) is data format for structured logs.
 It has the following structure:
 
-- A logfmt file  consists of *rows* separated by newlines.
-- A logfmt row   consists of *fields* separated by spaces (` `).
-- A logfmt field consists of a key/value pair separated by an equals sign (`=`).
-- A logfmt key/value consists of a sequence of inline and quoted strings.
+- A file  consists of *rows* separated by newlines.
+- A row   consists of *fields* separated by spaces (` `).
+- A field consists of a key/value-pair separated by an equals sign (`=`).
+- A key or value consists of a non-empty sequence of inline and quoted strings.
 - An inline string may contain any characters except for
   newlines, spaces, equal signs, and quotes (`"`).
 - A  quoted string starts and ends with a quote and may contain any characters except for
