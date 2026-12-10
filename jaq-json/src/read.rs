@@ -44,10 +44,9 @@ pub fn parse_single(slice: &[u8]) -> Result<Val, Error> {
 pub fn parse_many(slice: &[u8]) -> impl Iterator<Item = Result<Val, Error>> + '_ {
     let offset = |rest: &[u8]| rest.as_ptr() as usize - slice.as_ptr() as usize;
     let mut lexer = SliceLexer::new(slice);
-    let iter = core::iter::from_fn(move || {
+    until_err(core::iter::from_fn(move || {
         Some(parse(ws_tk(&mut lexer)?, &mut lexer).map_err(|e| Error(offset(lexer.as_slice()), e)))
-    });
-    stop_after(iter, |r| r.is_err())
+    }))
 }
 
 #[cfg(feature = "std")]
@@ -55,16 +54,15 @@ pub fn parse_many(slice: &[u8]) -> impl Iterator<Item = Result<Val, Error>> + '_
 pub fn read_many<'a>(read: impl io::BufRead + 'a) -> impl Iterator<Item = io::Result<Val>> + 'a {
     let invalid_data = |e| io::Error::new(io::ErrorKind::InvalidData, e);
     let mut lexer = hifijson::IterLexer::new(read.bytes());
-    let iter = core::iter::from_fn(move || {
+    until_err(core::iter::from_fn(move || {
         let v = ws_tk(&mut lexer).map(|next| parse(next, &mut lexer).map_err(invalid_data));
         // always return I/O error if present, regardless of the output value!
         lexer.error.take().map(Err).or(v)
-    });
-    stop_after(iter, |r| r.is_err())
+    }))
 }
 
-/// Return iterator output until `p(y)` returns true, including `y` in the output.
-fn stop_after<T>(iter: impl Iterator<Item = T>, p: impl Fn(&T) -> bool) -> impl Iterator<Item = T> {
+/// Return iterator output until the first error, including the error in the output.
+fn until_err<T, E>(iter: impl Iterator<Item = Result<T, E>>) -> impl Iterator<Item = Result<T, E>> {
     let mut iter = iter;
     let mut stop = false;
 
@@ -74,7 +72,7 @@ fn stop_after<T>(iter: impl Iterator<Item = T>, p: impl Fn(&T) -> bool) -> impl 
         }
 
         let x = iter.next()?;
-        if p(&x) {
+        if x.is_err() {
             stop = true;
         }
         Some(x)
