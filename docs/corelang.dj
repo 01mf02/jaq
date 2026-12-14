@@ -554,7 +554,8 @@ however, that filter yields no output, as we can see by
 
 A binary filter takes two arguments.
 
-All binary operators that contain the characters `|` or `=` are right-associative.
+The composition and assignment operators are right-associative.
+The equality and ordering operators are non-associative.
 All other binary operators are left-associative.
 That means that for example,
 `f | g | h` is equivalent to `f | (g | h)`, whereas
