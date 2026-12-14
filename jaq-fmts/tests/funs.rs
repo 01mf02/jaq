@@ -45,14 +45,8 @@ yields!(
     [-255]
 );
 
-// logfmt
 yields!(
-    fromlogfmt_keys,
-    r#""ignore prefix a=1  im_wrong   b=\"hello, world!\" \"ignore this\"   c=3.14  d=\"x=x\"" | fromlogfmt | keys"#,
-    json!(["a", "b", "c", "d"])
-);
-yields!(
-    fromlogfmt_values,
-    r#""ignore prefix a=1  im_wrong   b=\"hello, world!\" \"ignore this\"   c=3.14  d=\"x=x\"" | fromlogfmt | [.a, .b, .c, .d]"#,
-    json!([1, "hello, world!", 3.14, "x=x"])
+    fromlogfmt,
+    r#""ignore prefix a=1  im_wrong   b=\"hello, world!\" \"ignore this\"   c=3.14  d=\"x=x\"" | fromlogfmt"#,
+    json!({"a": 1, "b": "hello, world!", "c": 3.14, "d": "x=x"})
 );
