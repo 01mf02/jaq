@@ -44,3 +44,9 @@ yields!(
     r"255 | tobytes | tostring | toyaml | explode",
     [-255]
 );
+
+yields!(
+    fromlogfmt,
+    r#""ignore prefix a=1  im_wrong   b=\"hello, world!\" \"ignore this\"   c=3.14  d=\"x=x\"" | fromlogfmt"#,
+    json!({"a": 1, "b": "hello, world!", "c": 3.14, "d": "x=x"})
+);
