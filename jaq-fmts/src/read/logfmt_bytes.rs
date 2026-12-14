@@ -32,7 +32,7 @@ pub fn parse(message: &[u8]) -> impl Iterator<Item = Pair> + '_ {
     let mut quoted = false;
 
     // terminate with a space to return final pair
-    message.iter().chain(&[b' ']).filter_map(move |c| {
+    message.iter().chain(b" ").filter_map(move |c| {
         match (quoted, c) {
             (false, b' ') => {
                 if !buf.is_empty() {
