@@ -34,6 +34,8 @@ pub enum Expect<S> {
     SemicolonOrRParen,
     /// `` (empty input), `-`, `()`
     Term,
+    /// `1 < 2 < 3`, `1 == 2 == 3`
+    AssocOp,
     /// `.[].`
     Key,
     /// `def`, `import "foo" as`
@@ -58,6 +60,7 @@ impl<'a> Expect<&'a str> {
             Self::CommaOrRBrace => "comma or right brace",
             Self::SemicolonOrRParen => "semicolon or right parenthesis",
             Self::Term => "term",
+            Self::AssocOp => "associative operator",
             Self::Key => "key",
             Self::Ident => "identifier",
             Self::Arg => "argument",
@@ -294,18 +297,18 @@ impl<'s, 't> Parser<'s, 't> {
         y
     }
 
-    /// Parse with the given function, and rewind input if it returns `Ok(None)`.
-    fn try_maybe<T, F>(&mut self, f: F) -> Result<'s, 't, Option<T>>
+    /// Parse with the given function, and rewind input if it returns `None`.
+    fn try_maybe<T, F>(&mut self, f: F) -> Option<Result<'s, 't, T>>
     where
-        F: Fn(&mut Self) -> Result<'s, 't, Option<T>>,
+        F: FnOnce(&mut Self) -> Option<Result<'s, 't, T>>,
     {
         let i = self.i.clone();
-        let y = f(self)?;
+        let y = f(self);
         // rewind to previous state in case of non-match
         if y.is_none() {
             self.i = i;
         }
-        Ok(y)
+        y
     }
 
     fn many1<T>(
@@ -352,43 +355,41 @@ impl<'s, 't> Parser<'s, 't> {
     }
 
     /// Parse a binary operator, including `,` if `with_comma` is true.
-    fn op(&mut self, with_comma: bool) -> Result<'s, 't, Option<BinaryOp<&'s str>>> {
+    fn op(&mut self, op: &str, with_comma: bool) -> Option<Result<'s, 't, BinaryOp<&'s str>>> {
         use ops::{Cmp, Math};
-        self.try_maybe(|p| match p.i.next() {
-            Some(Token(s, _)) => Ok(Some(match *s {
-                "|" => BinaryOp::Pipe(None),
-                "as" => {
-                    let x = p.pattern()?;
-                    p.just("|")?;
-                    BinaryOp::Pipe(Some(x))
-                }
-                "," if with_comma => BinaryOp::Comma,
-                "+" => BinaryOp::Math(Math::Add),
-                "-" => BinaryOp::Math(Math::Sub),
-                "*" => BinaryOp::Math(Math::Mul),
-                "/" => BinaryOp::Math(Math::Div),
-                "%" => BinaryOp::Math(Math::Rem),
-                "=" => BinaryOp::Assign,
-                "|=" => BinaryOp::Update,
-                "+=" => BinaryOp::UpdateMath(Math::Add),
-                "-=" => BinaryOp::UpdateMath(Math::Sub),
-                "*=" => BinaryOp::UpdateMath(Math::Mul),
-                "/=" => BinaryOp::UpdateMath(Math::Div),
-                "%=" => BinaryOp::UpdateMath(Math::Rem),
-                "<" => BinaryOp::Cmp(Cmp::Lt),
-                ">" => BinaryOp::Cmp(Cmp::Gt),
-                "<=" => BinaryOp::Cmp(Cmp::Le),
-                ">=" => BinaryOp::Cmp(Cmp::Ge),
-                "==" => BinaryOp::Cmp(Cmp::Eq),
-                "!=" => BinaryOp::Cmp(Cmp::Ne),
-                "//" => BinaryOp::Alt,
-                "//=" => BinaryOp::UpdateAlt,
-                "or" => BinaryOp::Or,
-                "and" => BinaryOp::And,
-                _ => return Ok(None),
-            })),
-            None => Ok(None),
-        })
+        Some(Ok(match op {
+            "|" => BinaryOp::Pipe(None),
+            "as" => {
+                return Some(self.pattern().and_then(|x| {
+                    self.just("|")?;
+                    Ok(BinaryOp::Pipe(Some(x)))
+                }))
+            }
+            "," if with_comma => BinaryOp::Comma,
+            "+" => BinaryOp::Math(Math::Add),
+            "-" => BinaryOp::Math(Math::Sub),
+            "*" => BinaryOp::Math(Math::Mul),
+            "/" => BinaryOp::Math(Math::Div),
+            "%" => BinaryOp::Math(Math::Rem),
+            "=" => BinaryOp::Assign,
+            "|=" => BinaryOp::Update,
+            "+=" => BinaryOp::UpdateMath(Math::Add),
+            "-=" => BinaryOp::UpdateMath(Math::Sub),
+            "*=" => BinaryOp::UpdateMath(Math::Mul),
+            "/=" => BinaryOp::UpdateMath(Math::Div),
+            "%=" => BinaryOp::UpdateMath(Math::Rem),
+            "<" => BinaryOp::Cmp(Cmp::Lt),
+            ">" => BinaryOp::Cmp(Cmp::Gt),
+            "<=" => BinaryOp::Cmp(Cmp::Le),
+            ">=" => BinaryOp::Cmp(Cmp::Ge),
+            "==" => BinaryOp::Cmp(Cmp::Eq),
+            "!=" => BinaryOp::Cmp(Cmp::Ne),
+            "//" => BinaryOp::Alt,
+            "//=" => BinaryOp::UpdateAlt,
+            "or" => BinaryOp::Or,
+            "and" => BinaryOp::And,
+            _ => return None,
+        }))
     }
 
     /// If the next token corresponds to `c`, return its string and advance input.
@@ -458,11 +459,25 @@ impl<'s, 't> Parser<'s, 't> {
     /// then this would be parsed like `{k1: (v1, k2): v2}`, which is invalid.
     fn term_with_comma(&mut self, with_comma: bool) -> Result<'s, 't, Term<&'s str>> {
         let head = self.atom()?;
-        let mut tail = Vec::new();
-        while let Some(op) = self.op(with_comma)? {
-            tail.push((op, self.atom()?))
-        }
-        Ok(head.climb(&mut tail.into_iter()))
+        let next = |p: &mut Self| {
+            p.i.next().and_then(|tk| {
+                p.op(tk.0, with_comma)
+                    .map(|op| op.and_then(|op| Ok((tk, op, p.atom()?))))
+            })
+        };
+        let tail = core::iter::from_fn(|| self.try_maybe(next)).collect::<Result<Vec<_>>>()?;
+
+        // comparison operators must be separated by at least one operator with higher precedence
+        let groups =
+            tail.split(|(_tk, op, _tm)| !matches!(op, BinaryOp::Cmp(_) | BinaryOp::Math(_)));
+        self.e.extend(groups.flat_map(|ops| {
+            ops.iter()
+                .filter(|(_tk, op, _tm)| matches!(op, BinaryOp::Cmp(_)))
+                .skip(1)
+                .map(|(tk, _op, _tm)| (Expect::AssocOp, Some(*tk)))
+        }));
+
+        Ok(head.climb(&mut tail.into_iter().map(|(_tk, op, tm)| (op, tm))))
     }
 
     /// Parse an atomic term.
@@ -502,10 +517,9 @@ impl<'s, 't> Parser<'s, 't> {
             }
             Some(Token("try", _)) => {
                 let try_ = self.atom()?;
-                let catch = self.try_maybe(|p| match p.i.next() {
-                    Some(Token("catch", _)) => Ok(Some(p.atom()?)),
-                    _ => Ok(None),
-                })?;
+                let catch = self
+                    .try_maybe(|p| p.i.next().filter(|tk| tk.0 == "catch").map(|_| p.atom()))
+                    .transpose()?;
                 Term::TryCatch(Box::new(try_), catch.map(Box::new))
             }
             Some(Token("label", _)) => {
