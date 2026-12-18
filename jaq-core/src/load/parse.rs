@@ -466,11 +466,11 @@ impl<'s, 't> Parser<'s, 't> {
         let tail = core::iter::from_fn(|| self.try_maybe(next)).collect::<Result<Vec<_>>>()?;
 
         // comparison operators must be separated by at least one operator with higher precedence
-        let groups =
-            tail.split(|(_tk, op, _tm)| !matches!(op, BinaryOp::Cmp(_) | BinaryOp::Math(_)));
+        use BinaryOp::{Cmp, Math};
+        let groups = tail.split(|(_tk, op, _tm)| !matches!(op, Cmp(_) | Math(_)));
         self.e.extend(groups.flat_map(|ops| {
             ops.iter()
-                .filter(|(_tk, op, _tm)| matches!(op, BinaryOp::Cmp(_)))
+                .filter(|(_tk, op, _tm)| matches!(op, Cmp(_)))
                 .skip(1)
                 .map(|(tk, _op, _tm)| (Expect::AssocOp, Some(*tk)))
         }));
