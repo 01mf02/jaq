@@ -460,10 +460,8 @@ impl<'s, 't> Parser<'s, 't> {
     fn term_with_comma(&mut self, with_comma: bool) -> Result<'s, 't, Term<&'s str>> {
         let head = self.atom()?;
         let next = |p: &mut Self| {
-            p.i.next().and_then(|tk| {
-                p.op(tk.0, with_comma)
-                    .map(|op| op.and_then(|op| Ok((tk, op, p.atom()?))))
-            })
+            p.i.next()
+                .and_then(|tk| p.op(tk.0, with_comma).map(|op| Ok((tk, op?, p.atom()?))))
         };
         let tail = core::iter::from_fn(|| self.try_maybe(next)).collect::<Result<Vec<_>>>()?;
 
