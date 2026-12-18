@@ -1401,7 +1401,7 @@ returns and accepts only natural numbers in `explode` and `implode`.
 ### `split($s)`
 
 This filter yields `. / $s` if its input `.` and `$s` are both strings, else it fails.
-See the section on [division](#mul-div) for details.
+See the section on [division](#mul-div-mod) for details.
 
 Note that there is also [`split($re; $flags)`](#splits) that splits by a regex.
 

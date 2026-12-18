@@ -37,7 +37,7 @@ yields!(range_many, "[range(-1, 1; 0, 2)]", json!([-1, -1, 0, 1, 1]));
 
 yields!(
     recurse_update,
-    "[0, [1, 2], 3] | recurse |= (.+1)? // .",
+    "[0, [1, 2], 3] | recurse |= ((.+1)? // .)",
     json!([1, [2, 3], 4])
 );
 
