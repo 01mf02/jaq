@@ -310,6 +310,11 @@ Tags are represented by _TAC objects_. A TAC object may have the following field
   This field must always be present in a TAC object.
 - `a`: Attributes of the tag, such as `{"id": "foo", style: "color:blue;"}`.
   If this field is present, it must contain an object with string values.
+  jaq writes attribute values in double quotes by default.
+  If a value contains a literal double quote, jaq uses single quotes instead.
+  If it contains both kinds of quotes, jaq uses double quotes and
+  writes each literal double quote as `&quot;`.
+  Existing references such as `&amp;` and `&#34;` are preserved.
 - `c`: Children of the tag.
   If this field is not present, this tag will be interpreted as self-closing (such as `<br/>`).
   When a TAC object produced by jaq (either via `--from xml` or `fromxml`)
@@ -346,8 +351,8 @@ def xml_text: if isstring then . else .c[]? | xml_text end; [xml_text]
 
 ### Other values
 
-- Strings are neither escaped nor unescaped; that means,
-   `Tom &amp; Jerry`  in the source XML becomes
+- Apart from quoting attribute values, jaq leaves strings unchanged.
+  For example, `Tom &amp; Jerry` in the source XML becomes
   `"Tom &amp; Jerry"` in the target JSON.
   The [`@html`/`@htmld`](#athtml) filters can be used for manual (un-)escaping.
 - A comment such as `<!-- this comment -->`{.xml} is converted to

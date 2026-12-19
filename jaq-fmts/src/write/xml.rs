@@ -156,9 +156,25 @@ macro_rules! write_kvs {
         $a.iter().try_for_each(|(k, v)| {
             write!($w, " ")?;
             $f(k)?;
-            write!($w, "=\"")?;
-            $f(v)?;
-            write!($w, "\"")
+            if !v.contains(&b'"') {
+                write!($w, "=\"")?;
+                $f(v)?;
+                write!($w, "\"")
+            } else if !v.contains(&b'\'') {
+                write!($w, "='")?;
+                $f(v)?;
+                write!($w, "'")
+            } else {
+                // Escape only literal double quotes, preserving XML references.
+                write!($w, "=\"")?;
+                for (i, part) in v.split(|&b| b == b'"').enumerate() {
+                    if i > 0 {
+                        write!($w, "&quot;")?;
+                    }
+                    $f(part)?;
+                }
+                write!($w, "\"")
+            }
         })
     }};
 }

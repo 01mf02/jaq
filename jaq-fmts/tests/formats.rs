@@ -162,6 +162,33 @@ fn xml() {
 }
 
 #[test]
+fn xml_attribute_quotes() {
+    fn check(value: &jaq_json::Val, expected: &str) {
+        let xml = write::xml::Xml::try_from(value).unwrap();
+        assert_eq!(xml.to_string(), expected);
+        let mut buf = Vec::new();
+        xml.write(&mut buf).unwrap();
+        assert_eq!(buf, expected.as_bytes());
+    }
+
+    for xml in [
+        r#"<product name='27" monitor &amp; stand'/>"#,
+        r#"<book title='The "Lost" City' author="O'Neil" ref="&quot;A&#34;"/>"#,
+    ] {
+        let value = read::xml::parse_many(xml).next().unwrap().unwrap();
+        check(&value, xml);
+    }
+
+    // A filter can produce an attribute containing both kinds of literal quotes.
+    let json = br#"{"t":"album","a":{"title":"\"Rock 'n' Roll\" &amp; &quot;Jazz&quot;"}}"#;
+    let value = read::json::parse_single(json).unwrap();
+    check(
+        &value,
+        r#"<album title="&quot;Rock 'n' Roll&quot; &amp; &quot;Jazz&quot;"/>"#,
+    );
+}
+
+#[test]
 fn logfmt() {
     let logfmt = include_bytes!("logfmt/test.log");
     let json = include_bytes!("logfmt/test.json");
