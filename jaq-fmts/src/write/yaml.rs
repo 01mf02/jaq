@@ -157,7 +157,10 @@ fn must_quote(s: &[u8]) -> bool {
     let kws = kws.map(|a| a.map(str::as_bytes));
 
     // https://yaml.org/spec/1.2.2/#912-document-markers
-    let is_doc_marker = |s: &[u8]| matches!(s, b"---" | b"...");
+    let is_doc_marker = |s: &[u8]| {
+        (s.starts_with(b"---") || s.starts_with(b"..."))
+            && matches!(s.get(3), None | Some(b' ' | b'\t'))
+    };
 
     // number overapproximation
     let unsigned = match s {
@@ -190,6 +193,11 @@ fn must_quote_test() {
 
     assert!(!must_quote(b"nul"));
     assert!(!must_quote(b"trues"));
+
+    assert!(must_quote(b"---"));
+    assert!(must_quote(b"..."));
+    assert!(!must_quote(b"---foo"));
+    assert!(!must_quote(b"...foo"));
 
     assert!(!must_quote(b"_foo"));
     assert!(!must_quote(b"foo-bar"));

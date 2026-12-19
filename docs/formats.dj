@@ -127,6 +127,12 @@ special floating-point values as `.inf`, `-.inf`, and `.nan`:
 "[.inf, -.inf, .nan, !!binary YQ==, {a: 1}]"
 ```
 
+jaq quotes strings that start with a YAML document marker
+(`---` or `...`) followed by a space or tab.
+
+- `"--- x" | toyaml --> "\"--- x\""`
+- `"---foo" | toyaml --> "---foo"`
+
 jaq preserves invalid UTF-8 sequences in text strings when writing YAML.
 However, jaq yields an error when trying to
 parse YAML containing invalid UTF-8 sequences.

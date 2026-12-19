@@ -33,6 +33,11 @@ yields!(toyaml_nan, "nan | toyaml", ".nan");
 yields!(toyaml_inf, "[infinite,-infinite] | toyaml", "[.inf, -.inf]");
 yields!(toyaml_bytes, r#""Hi!" | tobytes | toyaml"#, "!!binary SGkh");
 yields!(toyaml_str, r#""abc" | toyaml"#, r#"abc"#);
+yields!(
+    toyaml_doc_markers,
+    r#"["--- x", "... x", "---\tx", "...\tx"] | map(toyaml | fromyaml)"#,
+    ["--- x", "... x", "---\tx", "...\tx"]
+);
 yields!(toyaml_arr, r#"[0.0, "abc"] | toyaml"#, r#"[0.0, abc]"#);
 yields!(
     toyaml_obj,
