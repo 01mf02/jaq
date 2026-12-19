@@ -126,6 +126,11 @@ fn ns_plain_one_line(s: &[u8]) -> bool {
             || (*c == b':' && next.is_some_and(ns_plain_safe))
     };
 
+    // saphyr rejects a standalone '-' before a flow indicator, e.g. [a -].
+    if matches!(s, [.., prev, b'-'] if s_white(prev)) {
+        return false;
+    }
+
     let mut iter = s.iter();
     let Some(c) = iter.next() else {
         return false;

@@ -40,6 +40,11 @@ yields!(
 );
 yields!(toyaml_arr, r#"[0.0, "abc"] | toyaml"#, r#"[0.0, abc]"#);
 yields!(
+    toyaml_trailing_dash,
+    r#"["a -", {b: "b\t-"}, "c -"] | . == (toyaml | fromyaml)"#,
+    true
+);
+yields!(
     toyaml_obj,
     "{a: 1, (true): 2, (3): 4} | toyaml",
     "{a: 1, true: 2, 3: 4}"
