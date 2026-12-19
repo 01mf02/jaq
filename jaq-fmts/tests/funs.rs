@@ -45,6 +45,18 @@ yields!(
     [-255]
 );
 
+#[test]
+fn yaml_roundtrip_keys() {
+    let obj = json!({"a ": 1, "a": 2, "a\t": 3});
+    common::give(obj.clone(), "toyaml | fromyaml", obj);
+}
+
+#[test]
+fn yaml_roundtrip_strings() {
+    let strings = json!(["+1", ".5", "+.5", "-.5e2", "+.Inf", "-.INF", ".NaN", "amy ", "amy\t"]);
+    common::give(strings.clone(), "toyaml | fromyaml", strings);
+}
+
 yields!(
     fromlogfmt,
     r#""ignore prefix a=1  im_wrong   b=\"hello, world!\" \"ignore this\"   c=3.14  d=\"x=x\"" | fromlogfmt"#,

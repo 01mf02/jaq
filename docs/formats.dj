@@ -166,6 +166,15 @@ $ echo '[1, 2] [3, 4]' | jaq --to yaml -j
 - 4
 ```
 
+jaq quotes strings that look like numbers or end in a space or tab.
+This keeps object keys that differ only in trailing whitespace distinct.
+
+```
+$ echo '{"a ": "+1", "a": ".5"}' | jaq --to yaml -j
+"a ": "+1"
+a: ".5"
+```
+
 Both `--from yaml` and the filter `fromyaml`
 load the full input into memory before parsing it.
 

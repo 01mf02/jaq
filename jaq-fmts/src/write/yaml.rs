@@ -142,7 +142,7 @@ fn ns_plain_one_line(s: &[u8]) -> bool {
         }
         prev = c;
     }
-    true
+    !s_white(prev)
 }
 
 fn must_quote(s: &[u8]) -> bool {
@@ -153,21 +153,26 @@ fn must_quote(s: &[u8]) -> bool {
     let no = ["no", "No", "NO"];
     let true_ = ["True", "TRUE", "true"];
     let false_ = ["False", "FALSE", "false"];
-    let inf = [".inf", ".Inf", ".INF"];
-    let nan = [".nan", ".NaN", ".NAN"];
-    let kws = [&null, &on, &off, &yes, &no, &true_, &false_, &inf, &nan];
+    let kws = [&null, &on, &off, &yes, &no, &true_, &false_];
     let kws = kws.map(|a| a.map(str::as_bytes));
 
     // https://yaml.org/spec/1.2.2/#912-document-markers
     let is_doc_marker = |s: &[u8]| matches!(s, b"---" | b"...");
 
     // number overapproximation
-    let is_pos_num = |s: &[u8]| s.first().is_some_and(u8::is_ascii_digit);
-    let is_num = |s: &[u8]| is_pos_num(s.strip_prefix(b"-").unwrap_or(s));
+    let unsigned = match s {
+        [b'+' | b'-', rest @ ..] => rest,
+        _ => s,
+    };
+    let is_num = matches!(unsigned, [b'0'..=b'9', ..] | [b'.', b'0'..=b'9', ..])
+        || matches!(
+            unsigned,
+            b".inf" | b".Inf" | b".INF" | b".nan" | b".NaN" | b".NAN"
+        );
 
     s == b"~"
         || is_doc_marker(s)
-        || is_num(s)
+        || is_num
         || kws.iter().any(|ss| ss.contains(&s))
         || !ns_plain_one_line(s)
 }
@@ -210,6 +215,9 @@ fn must_quote_test() {
 
     assert!(must_quote(b"-1"));
     assert!(!must_quote(b"-a1"));
+    assert!(!must_quote(b"+abc"));
+    assert!(!must_quote(b".env"));
+    assert!(!must_quote(b"+true"));
 }
 
 /// Write a value as YAML document, without explicit document start/end markers.
