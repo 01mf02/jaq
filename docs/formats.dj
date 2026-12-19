@@ -207,6 +207,8 @@ $ jaq '.profile.release["codegen-units"]' Cargo.toml
 Furthermore, we can also write TOML files:
 
 ```
+$ echo '{"":1}' | jaq --to toml
+"" = 1
 $ echo 'a = {b = 1, c = {d = nan, e = [], f = [{g = inf}, {h = -inf}]}}' | jaq --from toml --to toml
 [a]
 b = 1
