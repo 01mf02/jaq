@@ -159,7 +159,7 @@ fn must_quote(s: &[u8]) -> bool {
     let kws = kws.map(|a| a.map(str::as_bytes));
 
     // https://yaml.org/spec/1.2.2/#912-document-markers
-    let is_doc_marker = |s: &[u8]| matches!(s, b"---" | b"...");
+    let c_forbidden = |s: &[u8]| s.starts_with(b"---") || s.starts_with(b"...");
 
     // number overapproximation
     let is_pos_num = |s: &[u8]| s.first().is_some_and(u8::is_ascii_digit);
@@ -169,7 +169,7 @@ fn must_quote(s: &[u8]) -> bool {
     };
 
     s == b"~"
-        || is_doc_marker(s)
+        || c_forbidden(s)
         || is_num(s)
         || kws.iter().any(|ss| ss.contains(&s))
         || !ns_plain_one_line(s)
@@ -206,6 +206,9 @@ fn must_quote_test() {
     assert!(must_quote(b"a # bla"));
     assert!(!must_quote(b"a:1"));
     assert!(must_quote(b"a: 1"));
+
+    assert!(must_quote(b"--- x"));
+    assert!(must_quote(b"... x"));
 
     assert!(!must_quote(b"(a)"));
     assert!(!must_quote(b"_a_"));
