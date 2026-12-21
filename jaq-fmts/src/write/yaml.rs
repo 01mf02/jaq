@@ -142,7 +142,7 @@ fn ns_plain_one_line(s: &[u8]) -> bool {
         }
         prev = c;
     }
-    true
+    !s_white(prev)
 }
 
 fn must_quote(s: &[u8]) -> bool {
@@ -194,6 +194,10 @@ fn must_quote_test() {
 
     assert!(!must_quote(b"What hath God wrought"));
     assert!(!must_quote(b"What hath God wrought?"));
+
+    assert!(!must_quote(b"Hi"));
+    assert!(must_quote(b" Hi"));
+    assert!(must_quote(b"Hi "));
 
     assert!(!must_quote(b"a# bla"));
     assert!(must_quote(b"a # bla"));
