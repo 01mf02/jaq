@@ -69,6 +69,12 @@ yields!(length_int_pos, " 2 | length", 2);
 yields!(length_int_neg, "-2 | length", 2);
 yields!(length_float_pos, " 2.5 | length", 2.5);
 yields!(length_float_neg, "-2.5 | length", 2.5);
+yields!(
+    length_isize_min,
+    // isize::MIN = -2^63 = -9223372036854775808
+    "reduce limit(63; repeat(2)) as $x (-1; . * $x) | [(., length) | tostring]",
+    ["-9223372036854775808", "9223372036854775808"]
+);
 
 yields!(tojson_fl0, "1.0 | tojson", "1.0");
 yields!(tojson_fl1, "1.1 | tojson", "1.1");
