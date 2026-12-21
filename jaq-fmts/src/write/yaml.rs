@@ -163,7 +163,10 @@ fn must_quote(s: &[u8]) -> bool {
 
     // number overapproximation
     let is_pos_num = |s: &[u8]| s.first().is_some_and(u8::is_ascii_digit);
-    let is_num = |s: &[u8]| is_pos_num(s.strip_prefix(b"-").unwrap_or(s));
+    let is_num = |s: &[u8]| {
+        let mut postfix = [b"+", b"-", b"."].iter().filter_map(|c| s.strip_prefix(*c));
+        is_pos_num(postfix.next().unwrap_or(s))
+    };
 
     s == b"~"
         || is_doc_marker(s)
@@ -212,8 +215,12 @@ fn must_quote_test() {
     assert!(!must_quote(b"Beer is good! Are you sure? Hmm ... Yes."));
     assert!(!must_quote(b"Sure?"));
 
+    assert!(must_quote(b"+1"));
     assert!(must_quote(b"-1"));
+    assert!(must_quote(b".1"));
+    assert!(!must_quote(b"+a1"));
     assert!(!must_quote(b"-a1"));
+    assert!(!must_quote(b".a1"));
 }
 
 /// Write a value as YAML document, without explicit document start/end markers.
