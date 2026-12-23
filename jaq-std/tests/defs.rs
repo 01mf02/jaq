@@ -44,9 +44,12 @@ yields!(
 );
 
 // here, we diverge from jq, which returns just 1
-yields!(flatten_obj, "{a: 1} | flatten", json!([{"a": 1}]));
-// jq gives an error here
-yields!(flatten_num, "0 | flatten", [0]);
+yields!(flatten_obj, "{a: 1, b: [2]} | flatten", json!([1, 2]));
+yields!(
+    flatten_depth,
+    "[[], [[1, [2]]] | flatten(1)]",
+    json!([[], [1, [2]]])
+);
 
 yields!(isfinite_true, "all((0, 1, nan); isfinite)", true);
 yields!(
@@ -273,6 +276,25 @@ yields!(
     format_urid,
     r#"["abc%F0%9F%91%8D%20%2B%26%3F%2F", "", null, 123, [], {} | try @urid catch .]"#,
     ["abc👍 +&?/", "", "null", "123", "[]", "{}"]
+);
+
+yields!(
+    pick,
+    "{a: [1, 2], b: 3} | pick(.a[1], .c.d)",
+    json!({"a": [null, 2], "c": {"d": null}})
+);
+
+yields!(
+    index_by,
+    "[{a: 1, b: 2}, {a: 1, b: 3}] | INDEX(.a)",
+    json!({"1": {"a": 1, "b": 3}})
+);
+yields!(in_stream, "[1, 2, 3 | IN(2, 3)]", [false, true, true]);
+yields!(in_streams, "[IN(1, 2; 2, 3), IN(1; 2)]", [true, false]);
+yields!(
+    join_null,
+    r#"[null, "a", true, 1] | join(",")"#,
+    ",a,true,1"
 );
 
 yields!(

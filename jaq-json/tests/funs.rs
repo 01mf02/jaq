@@ -193,3 +193,39 @@ yields!(
     r#"("%FF" | @urid) == ([255] | tobytes | tostring)"#,
     true
 );
+
+#[test]
+fn stream() {
+    let v = json!({"a": [1, {"b": 2}], "c": []});
+    let s = json!([
+        [["a", 0], 1],
+        [["a", 1, "b"], 2],
+        [["a", 1, "b"]],
+        [["a", 1]],
+        [["c"], []],
+        [["c"]]
+    ]);
+    give(v.clone(), "[tostream]", s);
+    give(v.clone(), "fromstream(tostream)", v);
+    give(
+        json!(null),
+        "[1 | truncate_stream([[0], 1], [[1, 0], 2], [[1, 0]], [[1]])]",
+        json!([[[0], 2], [[0]]]),
+    );
+}
+
+yields!(has_negative, "[1] | [has(0, 1, -1)]", [true, false, false]);
+
+#[test]
+fn from_entries() {
+    give(
+        json!([{"key": "a", "value": null}, {"Name": "b", "Value": 1}, {"name": "c", "value": false}]),
+        "from_entries",
+        json!({"a": null, "b": 1, "c": false}),
+    );
+    give(
+        json!([{"k": "a", "v": 1}]),
+        "try from_entries catch .",
+        json!("from_entries: missing key"),
+    );
+}

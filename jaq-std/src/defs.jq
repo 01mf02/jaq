@@ -75,15 +75,20 @@ def unique_by(f): [group_by(f)[] | .[0]];
 def unique: unique_by(.);
 
 # Paths
-def pick(f):
-  reduce path_value(f) as [$path, $value] ({}; . *
-    reduce ($path | reverse[]) as $p ($value; {($p): .})
-  );
+def pick(f): . as $x | reduce path(f) as $p (null; setpath($p; $x | getpath($p)));
+
+# SQL-style
+def INDEX(xs; f): reduce xs as $x ({}; .[$x | f | tostring] = $x);
+def INDEX(f): INDEX(.[]; f);
+def IN(xs): any(xs == .; .);
+def IN(xs; ys): any(xs == ys; .);
 
 def keys: keys_unsorted | sort;
 
-def flatten: [recurse(arrays[]) | select(isarray | not)];
-def flatten($d): if $d > 0 then map(if isarray then flatten($d-1) else [.] end) | add end;
+def flatten: [.[] | recurse(arrays[]) | select(isarray | not)];
+def flatten($d):
+  def rec($d): .[] | if isarray and $d > 0 then rec($d-1) end;
+  if $d < 0 then error("flatten depth must not be negative") else [rec($d)] end;
 
 # Regular expressions
 def capture_of_match: map(select(.name) | { (.name): .string} ) | add + {};

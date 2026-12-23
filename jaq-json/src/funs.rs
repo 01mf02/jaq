@@ -188,7 +188,11 @@ fn base<D: for<'a> DataT<V<'a> = Val>>() -> Box<[Filter<RunPtr<D>>]> {
             unary(cv, |x, y| Ok(Val::from(x.contains(&y))))
         }),
         ("has", v(1), |cv| {
-            unary(cv, |v, k| v.index_opt(&k).map(|o| o.is_some().into()))
+            unary(cv, |v, k| {
+                // `.[-1]` may yield a value, but -1 is not an index of an array
+                let neg = matches!((&v, &k), (Val::Arr(_), Val::Num(_))) && k < Val::from(0usize);
+                v.index_opt(&k).map(|o| (o.is_some() && !neg).into())
+            })
         }),
         ("indices", v(1), |cv| {
             let to_int = |i: usize| Val::from(i as isize);

@@ -38,16 +38,15 @@ def del(f): delpaths([path(f)]);
 def first:  .[ 0];
 def last:   .[-1];
 def nth(n): .[ n];
-def join($s): .[] |= tostring | .[:-1][] += $s | reduce .[] as $x (""; . + $x);
+def join($s): [.[] | if . == [][0] then "" elif . < "" then tostring end] |
+  reduce (.[0] // "", (.[1:][] | $s + .)) as $x (""; . + $x);
 def combinations: .[][] |= [.] | reduce .[] as $a ([]; . + $a[]);
 def combinations($n): [limit($n; repeat(.))] | combinations;
 
 def nth(n; g): first(skip(n; g));
 
-# Objects <-> Arrays
-def   to_entries: [key_values[] as [$key, $value] | { $key, $value }];
-def from_entries: reduce (.[] | { (.key): .value }) as $x ({}; . + $x);
-def with_entries(f): to_entries | map(f) | from_entries;
+# Objects -> Arrays
+def to_entries: [key_values[] as [$key, $value] | { $key, $value }];
 
 # Predicates
 def isempty(g): first((g | false), true);
