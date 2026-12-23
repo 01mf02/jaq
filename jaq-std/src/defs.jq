@@ -90,7 +90,7 @@ def capture_of_match: map(select(.name) | { (.name): .string} ) | add + {};
 
 def    test(re; flags): matches(re; flags) | any;
 def   scan_(re; flags): matches(re; flags)[] | [.[].string] | if .[1] then .[1:] else .[0] end;
-def   match(re; flags): matches(re; flags)[] | .[0] + { captures: .[1:] };
+def   match(re; flags): matches(re; flags)[] | .[0] + { captures: .[1:] | map(. + {name}) };
 def capture(re; flags): matches(re; flags)[] | capture_of_match;
 
 def split($sep):

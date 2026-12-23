@@ -3,7 +3,9 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use bstr::ByteSlice;
-use regex_bites::bytes::{self as regex, Error, Regex, RegexBuilder};
+use core::cmp::Ordering;
+use regex::bytes::{Regex, RegexBuilder};
+use regex::Error;
 
 #[derive(Copy, Clone, Default)]
 pub struct Flags {
@@ -83,41 +85,43 @@ impl<'a> ByteChar<'a> {
     /// Convert byte offset to UTF-8 character offset.
     ///
     /// This needs to be called with monotonically increasing values of `byte_offset`.
+    /// It yields nothing if the offset lies inside of a character.
     fn char_of_byte(&mut self, byte_offset: usize) -> Option<usize> {
         loop {
             let (char_i, (byte_i, _, _char)) = self.0.peek()?;
-            if byte_offset == *byte_i {
-                return Some(*char_i);
-            } else {
-                self.0.next();
-            }
+            match byte_offset.cmp(byte_i) {
+                Ordering::Less => return None,
+                Ordering::Equal => return Some(*char_i),
+                Ordering::Greater => self.0.next(),
+            };
         }
     }
 }
 
 pub struct Match<B, S> {
-    pub offset: usize,
+    /// Character offset, or -1 if the group did not participate in the match
+    pub offset: isize,
     pub length: usize,
-    pub string: B,
+    pub string: Option<B>,
     pub name: Option<S>,
 }
 
 impl<'a> Match<&'a [u8], &'a str> {
-    pub fn new(bc: &mut ByteChar, m: regex::Match<'a>, name: Option<&'a str>) -> Self {
+    fn new(offset: Option<usize>, string: Option<&'a [u8]>, name: Option<&'a str>) -> Self {
         Self {
-            offset: bc.char_of_byte(m.start()).unwrap(),
-            length: m.as_bytes().chars().count(),
-            string: m.as_bytes(),
+            offset: offset.map_or(-1, |o| o as isize),
+            length: string.map_or(0, |s| s.chars().count()),
+            string,
             name,
         }
     }
 
     pub fn fields<T: From<isize> + From<String> + 'a>(
         &self,
-        f: impl Fn(&'a [u8]) -> T,
+        f: impl Fn(Option<&'a [u8]>) -> T,
     ) -> impl Iterator<Item = (T, T)> + '_ {
         [
-            ("offset", (self.offset as isize).into()),
+            ("offset", self.offset.into()),
             ("length", (self.length as isize).into()),
             ("string", f(self.string)),
         ]
@@ -155,8 +159,17 @@ pub fn regex<'a>(
         if flags.ignore_empty() && whole.as_bytes().is_empty() {
             continue;
         }
-        let match_names = c.iter().zip(re.capture_names());
-        let matches = match_names.filter_map(|(m, n)| Some(Match::new(&mut bc, m?, n)));
+        // the empty regex also matches inside of multi-byte characters
+        let Some(start) = bc.char_of_byte(whole.start()) else {
+            continue;
+        };
+        // groups are not necessarily ordered by their offset, so
+        // calculate their offset relative to the whole match
+        let offset = |byte| start + s[whole.start()..byte].chars().count();
+        let matches = c.iter().zip(re.capture_names()).map(|(m, name)| {
+            let offset = m.map(|m| offset(m.start()));
+            Match::new(offset, m.map(|m| m.as_bytes()), name)
+        });
         if mi {
             out.push(Part::Mismatch(&s[last_byte..whole.start()]));
             last_byte = whole.end();

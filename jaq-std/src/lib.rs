@@ -719,10 +719,12 @@ where
     let re = flags.regex(re.try_as_str()?).map_err(fail_re)?;
     let out = regex::regex(cv.1.try_as_utf8_bytes()?, &re, flags, (s, m));
     let sub = |s| cv.1.as_sub_str(s);
+    let null = D::V::from_map([])?.index(&false.into())?;
+    let sub_opt = |s: Option<_>| s.map_or_else(|| null.clone(), sub);
     let out = out.into_iter().map(|out| match out {
         Matches(ms) => ms
             .into_iter()
-            .map(|m| D::V::from_map(m.fields(sub)))
+            .map(|m| D::V::from_map(m.fields(sub_opt)))
             .collect(),
         Mismatch(s) => Ok(sub(s)),
     });

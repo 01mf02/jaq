@@ -279,3 +279,21 @@ yields!(
     r#"["abc%F0%9F%91%8D%20%2B%26%3F%2F", "", null, 123, [], {} | try @urid catch .]"#,
     ["abc👍 +&?/", "", "null", "123", "[]", "{}"]
 );
+
+yields!(
+    regex_unicode,
+    r#""Élan" | [test("^\\w+$"), test("é"; "i")]"#,
+    [true, true]
+);
+yields!(regex_empty, r#""né" | gsub(""; "-")"#, "-n-é-");
+yields!(
+    regex_unmatched_group,
+    r#""b" | [match("(a)?(?<x>b)") | .captures[] | [.offset, .string, .name]]"#,
+    json!([[-1, null, null], [0, "b", "x"]])
+);
+// the second group matches after the third one
+yields!(
+    regex_group_order,
+    r#""ab" | [match("((b)|(a))*").captures[].offset]"#,
+    [1, 1, 0]
+);
