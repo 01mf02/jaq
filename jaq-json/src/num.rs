@@ -251,13 +251,12 @@ impl core::ops::Rem for Num {
             (BigInt(x), BigInt(y)) => Num::big_int(&*x % &*y),
             (Int(i), BigInt(b)) => Num::big_int(&BigInt::from(i) % &*b),
             (BigInt(b), Int(i)) => Num::big_int(&*b % &BigInt::from(i)),
-            (Int(i), Float(f)) => Float(i as f64 % f),
-            (Float(f), Int(i)) => Float(f % i as f64),
-            (BigInt(i), Float(f)) => Float(i.to_f64().unwrap() % f),
-            (Float(f), BigInt(i)) => Float(f % i.to_f64().unwrap()),
-            (Float(x), Float(y)) => Float(x % y),
+            (Float(x), Float(y)) if x.is_nan() || y.is_nan() => Float(f64::NAN),
+            (Float(x), Float(y)) => Int(x as isize) % Int(y as isize),
             (Dec(n), r) => Self::from_dec_str(&n) % r,
             (l, Dec(n)) => l % Self::from_dec_str(&n),
+            (l @ Float(_), r) => l % Float(r.as_f64()),
+            (l, r @ Float(_)) => Float(l.as_f64()) % r,
         }
     }
 }
@@ -398,11 +397,26 @@ impl fmt::Display for Num {
         match self {
             Self::Int(i) => write!(f, "{i}"),
             Self::BigInt(i) => write!(f, "{i}"),
-            Self::Float(x) if x.is_nan() => write!(f, "NaN"),
-            Self::Float(f64::INFINITY) => write!(f, "Infinity"),
-            Self::Float(f64::NEG_INFINITY) => write!(f, "-Infinity"),
-            Self::Float(x) => ryu::Buffer::new().format_finite(*x).fmt(f),
+            Self::Float(x) if x.is_nan() => write!(f, "null"),
+            Self::Float(x) => fmt_float(x.clamp(f64::MIN, f64::MAX), f),
             Self::Dec(n) => write!(f, "{n}"),
         }
+    }
+}
+
+/// Print a finite number like jq, e.g. `2` instead of `2.0` and `1e+17` instead of `1e17`.
+fn fmt_float(x: f64, f: &mut fmt::Formatter) -> fmt::Result {
+    if x == 0.0 || (1e-4..1e16).contains(&x.abs()) {
+        return write!(f, "{x}");
+    }
+    let s = alloc::format!("{x:e}");
+    let (mantissa, exp) = s.split_once('e').unwrap();
+    let exp: i32 = exp.parse().unwrap();
+    let digits = mantissa.bytes().filter(u8::is_ascii_digit).count();
+    if exp > 0 && exp < digits as i32 + 15 {
+        write!(f, "{x}")
+    } else {
+        let sign = if exp < 0 { '-' } else { '+' };
+        write!(f, "{mantissa}e{sign}{:02}", exp.abs())
     }
 }

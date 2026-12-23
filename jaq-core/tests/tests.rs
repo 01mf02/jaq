@@ -54,7 +54,8 @@ fn mul() {
     give(json!("Hello"), "2 * .", json!("HelloHello"));
     give(json!(2), ". * \"Hello\"", json!("HelloHello"));
 
-    give(json!("Hello"), "0 * .", json!(null));
+    give(json!("Hello"), "0 * .", json!(""));
+    give(json!("Hello"), "1.5 * .", json!("Hello"));
     give(json!(-1), ". * \"Hello\"", json!(null));
     give(
         json!({"k": {"a": 1, "b": 2}}),

@@ -13,7 +13,11 @@ yields!(bsearch_present, "[1, 3] | [bsearch(1, 3)]", [0, 1]);
 yields!(
     fromjson_inf,
     r#""Infinity +Infinity -Infinity" | [fromjson | tostring]"#,
-    ["Infinity", "Infinity", "-Infinity"]
+    [
+        "1.7976931348623157e+308",
+        "1.7976931348623157e+308",
+        "-1.7976931348623157e+308"
+    ]
 );
 yields!(fromjson_uint, r#"" 1" | fromjson"#, 1);
 yields!(fromjson_pint, r#""+1" | fromjson"#, 1);
@@ -72,9 +76,23 @@ yields!(length_float_neg, "-2.5 | length", 2.5);
 
 yields!(tojson_fl0, "1.0 | tojson", "1.0");
 yields!(tojson_fl1, "1.1 | tojson", "1.1");
-yields!(tojson_nan, "0.0 / 0.0 | tojson", "NaN");
-yields!(tojson_inf, "1.0 / 0.0 | tojson", "Infinity");
-yields!(tojson_ninf, "-1.0 / 0.0 | tojson", "-Infinity");
+yields!(tojson_nan, "nan | tojson", "null");
+yields!(tojson_inf, "infinite | tojson", "1.7976931348623157e+308");
+yields!(
+    tojson_ninf,
+    "-infinite | tojson",
+    "-1.7976931348623157e+308"
+);
+yields!(
+    tojson_computed,
+    "[10/5, 1/3, 1e-5*1, 1e15*10, 1e17*1, 123456789*1e12] | tojson",
+    "[2,0.3333333333333333,1e-05,1e+16,1e+17,123456789000000000000]"
+);
+yields!(
+    div_zero,
+    "[try (1/0, 0/0.0) catch .]",
+    ["cannot calculate 1 / 0"]
+);
 
 #[test]
 fn tonumber() {
@@ -114,7 +132,7 @@ fn math_rem() {
         "try (-2 % 0) catch .",
         json!("cannot calculate -2 % 0"),
     );
-    give(json!(null), "-2 % 2.1", json!(-2.0));
+    give(json!(null), "-2 % 2.1", json!(0));
     give(json!(null), "-2 % 3", json!(-2));
     give(json!(null), "-2 % 2000000001", json!(-2));
     give(json!(null), "-1 % -2", json!(-1));
@@ -124,7 +142,7 @@ fn math_rem() {
         "try (-1 % 0) catch .",
         json!("cannot calculate -1 % 0"),
     );
-    give(json!(null), "-1 % 2.1", json!(-1.0));
+    give(json!(null), "-1 % 2.1", json!(-1));
     give(json!(null), "-1 % 3", json!(-1));
     give(json!(null), "-1 % 2000000001", json!(-1));
     give(json!(null), "0 % -2", json!(0));
@@ -134,15 +152,20 @@ fn math_rem() {
         "try (0 % 0) catch .",
         json!("cannot calculate 0 % 0"),
     );
-    give(json!(null), "0 % 2.1", json!(0.0));
+    give(json!(null), "0 % 2.1", json!(0));
     give(json!(null), "0 % 3", json!(0));
     give(json!(null), "0 % 2000000001", json!(0));
-    give(json!(null), "2.1 % -2 | . * 1000 | round", json!(100));
-    give(json!(null), "2.1 % -1 | . * 1000 | round", json!(100));
-    give(json!(null), "2.1 % 0 | isnan", json!(true));
-    give(json!(null), "2.1 % 2.1", json!(0.0));
-    give(json!(null), "2.1 % 3", json!(2.1));
-    give(json!(null), "2.1 % 2000000001", json!(2.1));
+    give(json!(null), "2.1 % -2", json!(0));
+    give(json!(null), "2.1 % -1", json!(0));
+    give(
+        json!(null),
+        "try (2.1 % 0) catch .",
+        json!("cannot calculate 2.1 % 0"),
+    );
+    give(json!(null), "nan % 0 | isnan", json!(true));
+    give(json!(null), "2.1 % 2.1", json!(0));
+    give(json!(null), "2.1 % 3", json!(2));
+    give(json!(null), "2.1 % 2000000001", json!(2));
     give(json!(null), "3 % -2", json!(1));
     give(json!(null), "3 % -1", json!(0));
     give(
@@ -150,7 +173,7 @@ fn math_rem() {
         "try (3 % 0) catch .",
         json!("cannot calculate 3 % 0"),
     );
-    give(json!(null), "3 % 2.1 | . * 1000 | round", json!(900));
+    give(json!(null), "3 % 2.1", json!(1));
     give(json!(null), "3 % 3", json!(0));
     give(json!(null), "3 % 2000000001", json!(3));
     give(json!(null), "2000000001 % -2", json!(1));
@@ -160,11 +183,7 @@ fn math_rem() {
         "try (2000000001 % 0) catch .",
         json!("cannot calculate 2000000001 % 0"),
     );
-    give(
-        json!(null),
-        "2000000001 % 2.1 | . * 1000 | round",
-        json!(1800), // 1000 in jq
-    );
+    give(json!(null), "2000000001 % 2.1", json!(1));
     give(json!(null), "2000000001 % 3", json!(0));
     give(json!(null), "2000000001 % 2000000001", json!(0));
 }

@@ -16,8 +16,8 @@ def isarray:   . >= []  and . < {};
 def isobject:  . >= {};
 
 # Numbers
-def nan:      0 / 0;
-def infinite: 1 / 0;
+def infinite: 1e1000 + 0;
+def nan:      infinite - infinite;
 def isnan:      . < nan and nan < .;
 def isinfinite: . == infinite or  . == -infinite;
 def isfinite:   isnumber and (isinfinite | not);

@@ -618,22 +618,31 @@ fn obj_merge(l: &mut Rc<Map>, r: Rc<Map>) {
 impl core::ops::Mul for Val {
     type Output = ValR;
     fn mul(self, rhs: Self) -> Self::Output {
-        use crate::Num::{BigInt, Int};
+        use crate::Num::{BigInt, Dec, Float, Int};
         use Val::*;
         match (self, rhs) {
             (Num(x), Num(y)) => Ok(Num(x * y)),
+            (s @ (BStr(_) | TStr(_)), Num(n @ (Float(_) | Dec(_))))
+            | (Num(n @ (Float(_) | Dec(_))), s @ (BStr(_) | TStr(_))) => {
+                let n = n.as_f64();
+                let n = if n < 0.0 || n.is_nan() {
+                    -1
+                } else {
+                    n as isize
+                };
+                s * Num(Int(n))
+            }
             (s @ (BStr(_) | TStr(_)), Num(BigInt(i)))
             | (Num(BigInt(i)), s @ (BStr(_) | TStr(_))) => {
                 s * Num(Int(bigint_to_int_saturated(&i)))
             }
-            (BStr(s), Num(Int(i))) | (Num(Int(i)), BStr(s)) if i > 0 => {
+            (BStr(s), Num(Int(i))) | (Num(Int(i)), BStr(s)) if i >= 0 => {
                 Ok(Self::byte_str(s.repeat(i as usize)))
             }
-            (TStr(s), Num(Int(i))) | (Num(Int(i)), TStr(s)) if i > 0 => {
+            (TStr(s), Num(Int(i))) | (Num(Int(i)), TStr(s)) if i >= 0 => {
                 Ok(Self::utf8_str(s.repeat(i as usize)))
             }
-            // string multiplication with negatives or 0 results in null
-            // <https://jqlang.github.io/jq/manual/#Builtinoperatorsandfunctions>
+            // string multiplication with negatives results in null
             (BStr(_) | TStr(_), Num(Int(_))) | (Num(Int(_)), BStr(_) | TStr(_)) => Ok(Null),
             (Obj(mut l), Obj(r)) => {
                 obj_merge(&mut l, r);
@@ -665,7 +674,7 @@ impl core::ops::Div for Val {
             split(&x, &y).map(|s| into(x.slice_ref(s))).collect()
         };
         match (self, rhs) {
-            (Self::Num(x), Self::Num(y)) => Ok(Self::Num(x / y)),
+            (Self::Num(x), Self::Num(y)) if y.as_f64() != 0.0 => Ok(Self::Num(x / y)),
             (Self::TStr(x), Self::TStr(y)) => Ok(fs(*x, *y, Val::utf8_str)),
             (Self::BStr(x), Self::BStr(y)) => Ok(fs(*x, *y, Val::byte_str)),
             (l, r) => Err(Error::math(l, ops::Math::Div, r)),
@@ -677,7 +686,8 @@ impl core::ops::Rem for Val {
     type Output = ValR;
     fn rem(self, rhs: Self) -> Self::Output {
         match (self, rhs) {
-            (Self::Num(x), Self::Num(y)) if !(x.is_int() && y.is_int() && y == Num::Int(0)) => {
+            // the remainder truncates its operands to integers
+            (Self::Num(x), Self::Num(y)) if x.as_f64().is_nan() || y.as_f64().trunc() != 0.0 => {
                 Ok(Self::Num(x % y))
             }
             (l, r) => Err(Error::math(l, ops::Math::Rem, r)),
