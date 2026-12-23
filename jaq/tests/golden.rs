@@ -186,3 +186,21 @@ test!(
     "0",
     r#"["bcddd",[1,2],3]"#
 );
+
+test!(
+    slurp_files,
+    &["-sc", "length", "tests/data.json", "tests/data.json"],
+    "",
+    "4"
+);
+test!(
+    null_input_files,
+    &[
+        "-n",
+        "[inputs] | length",
+        "tests/data.json",
+        "tests/data.json"
+    ],
+    "",
+    "4"
+);

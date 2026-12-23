@@ -165,6 +165,19 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
         with_output(out, output_file, |out| {
             run(runner, &filter, vars, input, |v| write(out, writer, &v))
         })?
+    } else if cli.files.len() > 1 && !cli.in_place && (cli.slurp || cli.null_input) {
+        let input_filename = cli.files.last().unwrap().to_string_lossy();
+        let input_filename = Val::utf8_str(input_filename.into_owned());
+        let inputs = read_files(cli)?.into_iter().map(Ok);
+        let input = (
+            &input_filename,
+            Box::new(inputs) as Box<dyn Iterator<Item = _>>,
+        );
+        with_output(out, output_file, |out| {
+            run(runner, &filter, Vars::new(vars), input, |v| {
+                write(out, writer, &v)
+            })
+        })?
     } else {
         let mut last = None;
         for file in &cli.files {
@@ -217,6 +230,34 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
         )
     } else {
         Ok(ExitCode::SUCCESS)
+    }
+}
+
+/// Read the values of all input files, as a single value if `--slurp` is given.
+fn read_files(cli: &Cli) -> Result<Vec<Val>, Error> {
+    let mut vals = Vec::new();
+    let mut raw = false;
+    for file in &cli.files {
+        let path = Path::new(file);
+        let err = |e| Error::Io(Some(path.display().to_string()), e);
+        let bytes = read::load_file(path).map_err(err)?;
+        let format = cli.from.or_else(|| Format::determine(path));
+        let format = format.unwrap_or_default();
+        raw = matches!(format, Format::Raw);
+        let s = read::bytes_str(format, &bytes)?;
+        for val in read::parse(format, &bytes, s, cli.slurp && raw) {
+            vals.push(val.map_err(err)?);
+        }
+    }
+    if !cli.slurp {
+        Ok(vals)
+    } else if raw {
+        let sum = vals
+            .into_iter()
+            .try_fold(Val::utf8_str(""), |sum, v| sum + v);
+        Ok(Vec::from([sum.map_err(|e| Error::Parse(e.to_string()))?]))
+    } else {
+        Ok(Vec::from([vals.into_iter().collect()]))
     }
 }
 
