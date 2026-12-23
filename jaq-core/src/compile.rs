@@ -100,6 +100,8 @@ pub(crate) enum Term<T = TermId> {
     ObjEmpty,
     /// Singleton object (`{f: g}`)
     ObjSingle(T, T),
+    /// Sum of objects (`{…, …}`), where the last object varies fastest
+    ObjSum(T, T),
 
     /// Bound variable (`$x`), label (`label $x`), or filter argument (`a`)
     Var(VarId),
@@ -745,11 +747,15 @@ impl<'s, F> Compiler<&'s str, F> {
                     StrPart::Term(f) => Term::Pipe(self.iterm(f), None, fmt),
                 });
                 let parts = parts.collect();
-                self.sum_or(|| Term::Str(String::new()), parts)
+                self.sum_or(
+                    || Term::Str(String::new()),
+                    |l, r| Term::Math(l, ops::Math::Add, r),
+                    parts,
+                )
             }
             Obj(o) => {
                 let kvs = o.into_iter().map(|(k, v)| self.obj_entry(k, v)).collect();
-                self.sum_or(|| Term::ObjEmpty, kvs)
+                self.sum_or(|| Term::ObjEmpty, Term::ObjSum, kvs)
             }
         };
         (t, Tr::new())
@@ -885,12 +891,16 @@ impl<'s, F> Compiler<&'s str, F> {
         Term::ObjSingle(k, v)
     }
 
-    fn sum_or(&mut self, f: impl FnOnce() -> Term, terms: Vec<Term>) -> Term {
-        use ops::Math::Add;
+    fn sum_or(
+        &mut self,
+        f: impl FnOnce() -> Term,
+        add: fn(TermId, TermId) -> Term,
+        terms: Vec<Term>,
+    ) -> Term {
         let mut iter = terms.into_iter().rev();
         let last = iter.next().unwrap_or_else(f);
         iter.fold(last, |acc, x| {
-            Term::Math(self.lut.insert_term(x), Add, self.lut.insert_term(acc))
+            add(self.lut.insert_term(x), self.lut.insert_term(acc))
         })
     }
 }

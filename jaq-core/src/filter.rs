@@ -301,10 +301,12 @@ where
 
 type Pairs<'a, T> = box_iter::BoxIter<'a, (T, T)>;
 
-/// Run `self` and `r` and return the cartesian product of their outputs.
+/// Run `l` and `r` and return the cartesian product of their outputs.
+///
+/// Like jq, this varies the output of `l` fastest.
 fn cartesian<'a, D: DataT>(l: &'a Id, r: &'a Id, cv: Cv<'a, D>) -> Pairs<'a, ValX<'a, D::V<'a>>> {
-    flat_map_with(l.run(cv.clone()), cv, move |l, cv| {
-        map_with(r.run(cv), l, |r, l| (l, r))
+    flat_map_with(r.run(cv.clone()), cv, move |r, cv| {
+        map_with(l.run(cv), r, |l, r| (l, r))
     })
 }
 
@@ -473,7 +475,7 @@ impl Id {
             Ast::Arr(f) => box_once(f.run(cv).collect()),
             Ast::ObjEmpty => box_once(D::V::from_map([]).map_err(Exn::from)),
             Ast::ObjSingle(k, v) => {
-                Box::new(cartesian(k, v, cv).map(|(k, v)| Ok(D::V::from_map([(k?, v?)])?)))
+                Box::new(cartesian(v, k, cv).map(|(v, k)| Ok(D::V::from_map([(k?, v?)])?)))
             }
             Ast::TryCatch(f, c) => try_catch_run(f.run((cv.0.clone(), cv.1)), move |e| {
                 c.run((cv.0.clone(), e.into_val()))
@@ -538,6 +540,7 @@ impl Id {
                 }
             }),
             Ast::Math(l, op, r) => Box::new(cartesian(l, r, cv).map(|(x, y)| Ok(op.run(x?, y?)?))),
+            Ast::ObjSum(l, r) => Box::new(cartesian(r, l, cv).map(|(y, x)| Ok((x? + y?)?))),
             Ast::Cmp(l, op, r) => {
                 Box::new(cartesian(l, r, cv).map(|(x, y)| Ok(D::V::from(op.run(&x?, &y?)))))
             }
@@ -582,7 +585,7 @@ impl Id {
         match &cv.0.lut().terms[self.0] {
             Ast::ToString => err(cv.1 .0),
             Ast::Int(_) | Ast::Num(_) | Ast::Str(_) => err(cv.1 .0),
-            Ast::Arr(_) | Ast::ObjEmpty | Ast::ObjSingle(..) => err(cv.1 .0),
+            Ast::Arr(_) | Ast::ObjEmpty | Ast::ObjSingle(..) | Ast::ObjSum(..) => err(cv.1 .0),
             Ast::Neg(_) | Ast::Logic(..) | Ast::Math(..) | Ast::Cmp(..) => err(cv.1 .0),
             Ast::Update(..) | Ast::Assign(..) => err(cv.1 .0),
             Ast::UpdateMath(..) | Ast::UpdateAlt(..) => err(cv.1 .0),
@@ -666,7 +669,7 @@ impl Id {
         match &cv.0.lut().terms[self.0] {
             Ast::ToString => err(cv.1),
             Ast::Int(_) | Ast::Num(_) | Ast::Str(_) => err(cv.1),
-            Ast::Arr(_) | Ast::ObjEmpty | Ast::ObjSingle(..) => err(cv.1),
+            Ast::Arr(_) | Ast::ObjEmpty | Ast::ObjSingle(..) | Ast::ObjSum(..) => err(cv.1),
             Ast::Neg(_) | Ast::Logic(..) | Ast::Math(..) | Ast::Cmp(..) => err(cv.1),
             Ast::Update(..) | Ast::Assign(..) => err(cv.1),
             Ast::UpdateMath(..) | Ast::UpdateAlt(..) => err(cv.1),
