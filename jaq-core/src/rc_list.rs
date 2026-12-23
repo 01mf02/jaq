@@ -28,6 +28,15 @@ impl<T: Clone> List<T> {
     }
 }
 
+impl<T: Clone> List<T> {
+    /// Return the elements in the order in which they were added.
+    pub fn to_reversed_vec(&self) -> alloc::vec::Vec<T> {
+        let mut v: alloc::vec::Vec<_> = self.iter().cloned().collect();
+        v.reverse();
+        v
+    }
+}
+
 impl<T> List<T> {
     /// Return an empty list.
     pub fn new() -> Self {

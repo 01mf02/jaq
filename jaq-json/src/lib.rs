@@ -24,7 +24,7 @@ use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
 use jaq_core::box_iter::box_once;
-use jaq_core::{load, ops, path, val, Exn};
+use jaq_core::{load, ops, val, Exn, ValT as _};
 use num_bigint::BigInt;
 use num_traits::{cast::ToPrimitive, Signed};
 
@@ -169,6 +169,7 @@ impl jaq_core::ValT for Val {
         match self {
             Val::BStr(b) => fs(*b, range, skip_take_bytes).map(Val::byte_str),
             Val::TStr(b) => fs(*b, range, skip_take_chars).map(Val::utf8_str),
+            Val::Null => Ok(Val::Null),
             Val::Arr(a) => Self::range_int(range)
                 .map(|range| skip_take(range, a.len()))
                 .map(|(skip, take)| a.iter().skip(skip).take(take).cloned().collect()),
@@ -176,112 +177,55 @@ impl jaq_core::ValT for Val {
         }
     }
 
-    fn map_values<'a, I: Iterator<Item = ValX<'a>>>(
-        self,
-        opt: path::Opt,
-        f: impl Fn(Self) -> I,
-    ) -> ValX<'a> {
-        match self {
-            Self::Arr(a) => {
-                let iter = rc_unwrap_or_clone(a).into_iter().flat_map(f);
-                Ok(iter.collect::<Result<_, _>>()?)
+    fn map_index<'a>(mut self, index: &Self, f: impl FnOnce(Self) -> ValX<'a>) -> ValX<'a> {
+        if let Val::Null = self {
+            self = match index {
+                Val::BStr(_) | Val::TStr(_) => Val::obj(Map::default()),
+                Val::Num(_) => Val::Arr(Default::default()),
+                // a slice of null is null, and replacing it yields the new slice
+                Val::Obj(_) => return Ok(Val::Arr(f(self)?.into_arr()?)),
+                _ => self,
             }
-            Self::Obj(o) => {
-                let iter = rc_unwrap_or_clone(o).into_iter();
-                let iter = iter.filter_map(|(k, v)| f(v).next().map(|v| Ok((k, v?))));
-                Ok(Self::obj(iter.collect::<Result<_, Exn<_>>>()?))
-            }
-            v => opt.fail(v, |v| Exn::from(Error::typ(v, Type::Iter.as_str()))),
         }
-    }
-
-    fn map_index<'a, I: Iterator<Item = ValX<'a>>>(
-        mut self,
-        index: &Self,
-        opt: path::Opt,
-        f: impl Fn(Self) -> I,
-    ) -> ValX<'a> {
-        if let (Val::BStr(_) | Val::TStr(_) | Val::Arr(_), Val::Obj(o)) = (&self, index) {
-            let range = o.get(&Val::utf8_str("start"))..o.get(&Val::utf8_str("end"));
-            return self.map_range(range, opt, f);
-        };
-        match self {
-            Val::Obj(ref mut o) => {
+        match (&mut self, index) {
+            (Val::BStr(_) | Val::TStr(_) | Val::Arr(_), Val::Obj(o)) => {
+                let range = o.get(&Val::utf8_str("start"))..o.get(&Val::utf8_str("end"));
+                return self.map_range(range, f);
+            }
+            (Val::Obj(o), _) => {
                 use indexmap::map::Entry::{Occupied, Vacant};
                 match Rc::make_mut(o).entry(index.clone()) {
                     Occupied(mut e) => {
                         let v = core::mem::take(e.get_mut());
-                        match f(v).next().transpose()? {
-                            Some(y) => e.insert(y),
-                            // this runs in constant time, at the price of
-                            // changing the order of the elements
-                            None => e.swap_remove(),
-                        };
+                        e.insert(f(v)?);
                     }
                     Vacant(e) => {
-                        if let Some(y) = f(Val::Null).next().transpose()? {
-                            e.insert(y);
-                        }
+                        e.insert(f(Val::Null)?);
                     }
                 }
-                Ok(self)
             }
-            Val::Arr(ref mut a) => {
+            (Val::Arr(a), Val::Num(_)) => {
                 let oob = || Error::str(format_args!("index {index} out of bounds"));
-                let abs_or = |i| abs_index(i, a.len()).ok_or_else(oob);
-                let i = match index.as_pos_usize().and_then(abs_or) {
-                    Ok(i) => i,
-                    Err(e) => return opt.fail(self, |_| Exn::from(e)),
-                };
-
+                let i = index.as_pos_usize()?.wrap(a.len()).ok_or_else(oob)?;
                 let a = Rc::make_mut(a);
-                let x = core::mem::take(&mut a[i]);
-                if let Some(y) = f(x).next().transpose()? {
-                    a[i] = y;
-                } else {
-                    a.remove(i);
+                if i >= a.len() {
+                    if i > MAX_NEW_INDEX {
+                        return Err(Exn::from(oob()));
+                    }
+                    a.resize(i + 1, Val::Null);
                 }
-                Ok(self)
+                a[i] = f(core::mem::take(&mut a[i]))?;
             }
-            _ => opt.fail(self, |v| Exn::from(Error::typ(v, Type::Iter.as_str()))),
+            _ => return Err(Exn::from(Error::index(self, index.clone()))),
         }
+        Ok(self)
     }
 
-    fn map_range<'a, I: Iterator<Item = ValX<'a>>>(
-        mut self,
-        range: val::Range<&Self>,
-        opt: path::Opt,
-        f: impl Fn(Self) -> I,
-    ) -> ValX<'a> {
-        let fs = |b: Bytes, range, skip_take: SkipTakeFn, from: ValBytesFn, into: BytesValFn| {
-            let (skip, take) = match Self::range_int(range) {
-                Ok(range) => skip_take(range, &b),
-                Err(e) => return opt.fail(into(b), |_| Exn::from(e)),
-            };
-            let str = into(b.slice(skip..skip + take));
-            let y = f(str).map(|y| from(y?).map_err(Exn::from)).next();
-            let y = y.transpose()?.unwrap_or_default();
-            let mut b = BytesMut::from(b);
-            bytes_splice(&mut b, skip, take, &y);
-            Ok(into(b.freeze()))
-        };
-        let stb = skip_take_bytes;
-        let stc = skip_take_chars;
-        match self {
-            Val::Arr(ref mut a) => {
-                let (skip, take) = match Self::range_int(range) {
-                    Ok(range) => skip_take(range, a.len()),
-                    Err(e) => return opt.fail(self, |_| Exn::from(e)),
-                };
-                let arr = a.iter().skip(skip).take(take).cloned().collect();
-                let y = f(arr).map(|y| y?.into_arr().map_err(Exn::from)).next();
-                let y = y.transpose()?.unwrap_or_default();
-                Rc::make_mut(a).splice(skip..skip + take, (*y).clone());
-                Ok(self)
-            }
-            Val::BStr(b) => fs(*b, range, stb, Val::into_byte_str, Val::byte_str),
-            Val::TStr(b) => fs(*b, range, stc, Val::into_utf8_str, Val::utf8_str),
-            _ => opt.fail(self, |v| Exn::from(Error::typ(v, Type::Arr.as_str()))),
+    fn del_paths<'a>(self, mut paths: Vec<Vec<Self>>) -> ValX<'a> {
+        paths.sort();
+        match paths.first() {
+            Some(path) if path.is_empty() => Ok(Val::Null),
+            _ => self.del_sorted_paths(&paths, 0),
         }
     }
 
@@ -352,7 +296,6 @@ pub fn defs() -> impl Iterator<Item = load::parse::Def<&'static str>> {
         .into_iter()
 }
 
-type ValBytesFn = fn(Val) -> Result<Bytes, Error>;
 type BytesValFn = fn(Bytes) -> Val;
 type SkipTakeFn = fn(val::Range<num::PosUsize>, &[u8]) -> (usize, usize);
 
@@ -405,7 +348,96 @@ fn abs_index(i: num::PosUsize, len: usize) -> Option<usize> {
     i.wrap(len).filter(|i| *i < len)
 }
 
+/// Largest index for which arrays are grown on updates (as in jq).
+const MAX_NEW_INDEX: usize = (i32::MAX >> 2) as usize;
+
 impl Val {
+    /// Map a function over a slice of an array or a string.
+    fn map_range<'a>(
+        mut self,
+        range: val::Range<&Self>,
+        f: impl FnOnce(Self) -> ValX<'a>,
+    ) -> ValX<'a> {
+        let splice = |b: Bytes, (skip, take), y: Bytes| {
+            let mut b = BytesMut::from(b);
+            bytes_splice(&mut b, skip, take, &y);
+            b.freeze()
+        };
+        let range = Self::range_int(range)?;
+        match self {
+            Val::Arr(ref mut a) => {
+                let (skip, take) = skip_take(range, a.len());
+                let y = f(a.iter().skip(skip).take(take).cloned().collect())?.into_arr()?;
+                Rc::make_mut(a).splice(skip..skip + take, (*y).clone());
+                Ok(self)
+            }
+            Val::BStr(b) => {
+                let (skip, take) = skip_take_bytes(range, &b);
+                let y = f(Val::byte_str(b.slice(skip..skip + take)))?.into_byte_str()?;
+                Ok(Val::byte_str(splice(*b, (skip, take), y)))
+            }
+            Val::TStr(b) => {
+                let (skip, take) = skip_take_chars(range, &b);
+                let y = f(Val::utf8_str(b.slice(skip..skip + take)))?.into_utf8_str()?;
+                Ok(Val::utf8_str(splice(*b, (skip, take), y)))
+            }
+            _ => Err(Exn::from(Error::typ(self, Type::Range.as_str()))),
+        }
+    }
+
+    /// Delete paths, ignoring the first `depth` elements of each path.
+    ///
+    /// The paths must be sorted, share their first `depth` elements, and be longer than `depth`.
+    fn del_sorted_paths<'a>(mut self, mut paths: &[Vec<Self>], depth: usize) -> ValX<'a> {
+        let mut keys = Vec::new();
+        while let Some(key) = paths.first().map(|path| &path[depth]) {
+            let end = paths.iter().position(|path| path[depth] != *key);
+            let (group, rest) = paths.split_at(end.unwrap_or(paths.len()));
+            paths = rest;
+            if group[0].len() == depth + 1 {
+                keys.push(key);
+            } else if !matches!(self.clone().index_opt(key)?, None | Some(Val::Null)) {
+                self = self.map_index(key, |v| v.del_sorted_paths(group, depth + 1))?;
+            }
+        }
+        self.del_keys(&keys)
+    }
+
+    /// Delete the children at the given keys, which must be unique and sorted.
+    fn del_keys<'a>(mut self, keys: &[&Self]) -> ValX<'a> {
+        match (&mut self, keys) {
+            (Val::Null, _) | (_, []) => (),
+            (Val::Obj(o), [key]) => {
+                Rc::make_mut(o).shift_remove(*key);
+            }
+            (Val::Obj(o), _) => Rc::make_mut(o).retain(|k, _| keys.binary_search(&k).is_err()),
+            (Val::Arr(a), _) => {
+                let mut keep = alloc::vec![true; a.len()];
+                for key in keys {
+                    if let Val::Obj(o) = key {
+                        let range = o.get(&Val::utf8_str("start"))..o.get(&Val::utf8_str("end"));
+                        let (skip, take) = skip_take(Self::range_int(range)?, a.len());
+                        keep[skip..skip + take].fill(false);
+                    } else if let Some(i) = abs_index(key.as_pos_usize()?, a.len()) {
+                        keep[i] = false;
+                    }
+                }
+                let mut keep = keep.into_iter();
+                Rc::make_mut(a).retain(|_| keep.next().unwrap());
+            }
+            (Val::BStr(_) | Val::TStr(_), _) => {
+                for key in keys.iter().rev() {
+                    self = self.map_index(key, |v| match v {
+                        Val::BStr(_) => Ok(Val::byte_str(Bytes::new())),
+                        _ => Ok(Val::utf8_str(Bytes::new())),
+                    })?;
+                }
+            }
+            (_, [key, ..]) => return Err(Exn::from(Error::index(self, (*key).clone()))),
+        }
+        Ok(self)
+    }
+
     /// Construct an object value.
     pub fn obj(m: Map) -> Self {
         Self::Obj(m.into())
@@ -499,7 +531,6 @@ impl Val {
             }
             (Val::Obj(o), i) => o.get(i).cloned(),
             (v @ (Val::BStr(_) | Val::TStr(_) | Val::Arr(_)), Val::Obj(o)) => {
-                use jaq_core::ValT;
                 let start = o.get(&Val::utf8_str("start"));
                 let end = o.get(&Val::utf8_str("end"));
                 return v.range(start..end).map(Some);
@@ -541,9 +572,9 @@ impl From<String> for Val {
 
 impl From<val::Range<Val>> for Val {
     fn from(r: val::Range<Val>) -> Self {
-        let kv = |(k, v): (&str, Option<_>)| v.map(|v| (k.to_owned().into(), v));
+        let kv = |(k, v): (&str, Option<_>)| (k.to_owned().into(), v.unwrap_or_default());
         let kvs = [("start", r.start), ("end", r.end)];
-        Val::obj(kvs.into_iter().flat_map(kv).collect())
+        Val::obj(kvs.into_iter().map(kv).collect())
     }
 }
 

@@ -92,6 +92,10 @@ yields!(index_opt_outer, "1, (.[0[]])?", 1);
 yields!(index_arr_empty, "[1, 2, 3][[]]", json!([]));
 yields!(index_arr_match, "[0, 1, 2, 1, 2] | .[[1, 2]]", [1, 3]);
 
+fn oob(i: isize) -> Error {
+    Error::str(format_args!("index {i} out of bounds"))
+}
+
 #[test]
 fn index_update() {
     give(json!({"a": 1}), ".b |= .", json!({"a": 1, "b": null}));
@@ -101,17 +105,15 @@ fn index_update() {
     give(json!({"a": 1, "b": 2}), ".a += 1", json!({"a": 2, "b": 2}));
 
     give(json!([0, 1, 2]), ".[1] |= .+2", json!([0, 3, 2]));
-    give(json!([0, 1, 2]), ".[-1,-1] |= {}[]", json!([0]));
-    give(json!([0, 1, 2]), ".[ 0, 0] |= {}[]", json!([2]));
+    give(json!([0, 1, 2]), ".[-1,-1] |= {}[]", json!([0, 1]));
+    give(json!([0, 1, 2]), ".[ 0, 0] |= {}[]", json!([1, 2]));
 
-    /* TODO: reenable these tests
-    use Error::IndexOutOfBounds as Oob;
-    fail(json!([0, 1, 2]), ".[ 3] |=  3", Oob(3));
-    fail(json!([0, 1, 2]), ".[-4] |= -1", Oob(-4));
-    */
+    give(json!([0, 1, 2]), ".[4] |= 3", json!([0, 1, 2, null, 3]));
+    fail(json!([0, 1, 2]), ".[-4] |= -1", oob(-4));
+    fail(json!([]), ".[536870912] = 1", oob(536870912));
 
     give(json!([0, 1, 2]), r#".["a", 0]? |= .+1"#, json!([1, 1, 2]));
-    give(json!([0, 1, 2]), r#".[3]? |= .+1"#, json!([0, 1, 2]));
+    give(json!([0, 1, 2]), r#".[3]? |= .+1"#, json!([0, 1, 2, 1]));
     give(json!("asdf"), ".[0]? |= .+1", json!("asdf"));
 }
 
@@ -160,26 +162,49 @@ fn range_update() {
 }
 
 // Test what happens when update filter returns multiple values.
-// Watch out: here, jaq diverges frequently from jq;
-// jq considers only the first value of the filter regardless of the updated value,
-// whereas jaq may consider multiple values depending on the updated value.
-// This behaviour is easier to implement and more flexible.
+// Like jq, this considers only the first value.
 #[test]
 fn update_mult() {
-    // first the cases where jaq and jq agree
     give(json!({"a": 1}), ".a |= (.,.+1)", json!({"a": 1}));
 
-    // jq returns null here
-    gives(json!(1), ". |= {}[]", []);
-    // jq returns just 1 here
-    gives(json!(1), ". |= (.,.)", [json!(1), json!(1)]);
-    // jq returns just [1] here
-    give(json!([1]), ".[] |= (., .+1)", json!([1, 2]));
-    // jq returns just [1,2] here
-    give(json!([1, 3]), ".[] |= (., .+1)", json!([1, 2, 3, 4]));
-    // here comes a huge WTF: jq returns [2,4] here
-    // this is a known bug: <https://github.com/stedolan/jq/issues/2051>
+    give(json!(1), ". |= {}[]", json!(null));
+    give(json!(1), ". |= (.,.)", json!(1));
+    give(json!([1, 3]), ".[] |= (., .+1)", json!([1, 3]));
     give(json!([1, 2, 3, 4, 5]), ".[] |= {}[]", json!([]));
+}
+
+// Updating missing paths creates them, unless there is nothing to assign.
+#[test]
+fn update_missing() {
+    give(json!(null), ".a[1].b = 1", json!({"a": [null, {"b": 1}]}));
+    give(json!({}), ".a.b += 1", json!({"a": {"b": 1}}));
+    give(json!({}), ".a[1:] = [1]", json!({"a": [1]}));
+    give(json!(null), ".[1:][1:] //= [1]", json!([1]));
+    give(json!({}), ".a.b |= {}[]", json!({}));
+    give(json!({"a": null}), ".a.b |= {}[]", json!({"a": null}));
+    give(json!({}), "(.a | .[]?) = 1", json!({}));
+    give(json!({}), "(.a | {}[] as $x | .) = 1", json!({}));
+    give(json!({}), "(try .a catch .) = 1", json!({"a": 1}));
+}
+
+// All paths refer to the original value.
+#[test]
+fn delete() {
+    let v = || json!([0, 1, 2, 3]);
+    give(v(), "del(.[0, 1])", json!([2, 3]));
+    give(v(), "del(.[0, 2], .[-1])", json!([1]));
+    give(v(), "del(.[1:3], .[2, 9])", json!([0, 3]));
+    give(v(), "del(.[1:][0])", json!([0, 2, 3]));
+    give(v(), ".[0, 2] |= {}[]", json!([1, 3]));
+    give(v(), ".[1:3] |= {}[]", json!([0, 3]));
+    give(json!([[1, 2], 3]), "del(.[0], .[0][1])", json!([3]));
+    give(json!({"a": null}), "del(.a.b, .c[0])", json!({"a": null}));
+    give(json!([[1], 2]), ".. |= {}[]", json!(null));
+    gives(
+        json!({"a": 1, "b": 2, "c": 3}),
+        "del(.a) | .[]",
+        [json!(2), json!(3)],
+    );
 }
 
 #[test]

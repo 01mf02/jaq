@@ -1,7 +1,7 @@
-use crate::box_iter::BoxIter;
+use crate::box_iter::{box_once, BoxIter};
 use crate::native::{bome, v, Filter, RunPathsPtr};
 use crate::{Bind, DataT, Error, Exn, RunPtr, ValT, ValX};
-use alloc::{boxed::Box, vec::Vec};
+use alloc::boxed::Box;
 
 pub fn run<D: DataT>() -> Box<[Filter<RunPtr<D>>]>
 where
@@ -15,8 +15,7 @@ where
             let cvp = (fc, (cv.1, Default::default()));
             Box::new(f.paths(cvp).map(|vp| {
                 let (_v, path) = vp?;
-                let path: Vec<_> = path.iter().cloned().collect();
-                Ok(path.into_iter().rev().collect())
+                Ok(path.to_reversed_vec().into_iter().collect())
             }))
         }),
         ("path_value", f(), |mut cv| {
@@ -24,9 +23,16 @@ where
             let cvp = (fc, (cv.1, Default::default()));
             Box::new(f.paths(cvp).map(|vp| {
                 let (v, path) = vp?;
-                let path: Vec<_> = path.iter().cloned().collect();
-                Ok([path.into_iter().rev().collect(), v].into_iter().collect())
+                let path = path.to_reversed_vec().into_iter().collect();
+                Ok([path, v].into_iter().collect())
             }))
+        }),
+        ("delpaths", v(1), |mut cv| {
+            let paths = cv.0.pop_var().values().map(|p| p?.values().collect());
+            box_once(match paths.collect::<Result<_, _>>() {
+                Ok(paths) => cv.1.del_paths(paths),
+                Err(e) => Err(Exn::from(e)),
+            })
         }),
         ("range", v(3), |mut cv| {
             let by = cv.0.pop_var();

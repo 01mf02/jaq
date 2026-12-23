@@ -27,13 +27,12 @@ def paths:    skip(1; path      (..));
 def paths(p): skip(1; path_value(..)) | if .[1] | p then .[0] else empty end;
 def getpath($path): reduce $path[] as $p (.; .[$p]);
 def setpath($path; $x): getpath($path) = $x;
-def delpaths($paths): reduce $paths[] as $path (.; getpath($path) |= empty);
 
 # Updates
 def map(f): [.[] | f];
 def map_values(f): .[] |= f;
-def walk(f): .. |= f;
-def del(f): f |= empty;
+def walk(f): def rec: (if . >= {} then .[] |= rec elif . >= [] then [.[] | rec] end) | f; rec;
+def del(f): delpaths([path(f)]);
 
 # Arrays
 def first:  .[ 0];

@@ -1,7 +1,7 @@
 //! Paths and their parts.
 
 use crate::box_iter::{box_once, flat_map_with, map_with, then, BoxIter};
-use crate::val::{ValRs, ValT, ValX, ValXs};
+use crate::val::{ValRs, ValT, ValX};
 use crate::RcList;
 use alloc::{boxed::Box, vec::Vec};
 
@@ -35,16 +35,6 @@ pub enum Opt {
 impl<I> Default for Part<I> {
     fn default() -> Self {
         Self::Range(None, None)
-    }
-}
-
-impl Opt {
-    /// If `self` is optional, return `x`, else fail with `f(x)`.
-    pub fn fail<T, E>(self, x: T, f: impl FnOnce(T) -> E) -> Result<T, E> {
-        match self {
-            Self::Optional => Ok(x),
-            Self::Essential => Err(f(x)),
-        }
     }
 }
 
@@ -82,18 +72,6 @@ impl<'a, V: ValT + 'a> Path<V> {
     pub(crate) fn paths(self, vp: (V, RcList<V>)) -> ValRs<'a, (V, RcList<V>), V> {
         run(self.0.into_iter(), vp, |part, vp| part.paths(vp))
     }
-
-    pub(crate) fn update<F>(mut self, v: V, f: F) -> ValX<'a, V>
-    where
-        F: Fn(V) -> ValXs<'a, V>,
-    {
-        if let Some(last) = self.0.pop() {
-            update(self.0.into_iter(), last, v, &f)
-        } else {
-            // should be unreachable
-            Ok(v)
-        }
-    }
 }
 
 fn run<'a, V: 'a, T: 'a>(
@@ -110,16 +88,16 @@ fn run<'a, V: 'a, T: 'a>(
     }
 }
 
-fn update<'a, V: ValT + 'a, P, F>(mut iter: P, last: (Part<V>, Opt), v: V, f: &F) -> ValX<'a, V>
+/// Replace the value `x` at the given path in `v` by `f(x)`.
+///
+/// If there is no value at the path, then it is created, where `x` is null.
+pub(crate) fn update<'a, V: ValT, F>(v: V, path: &[V], f: &F) -> ValX<'a, V>
 where
-    P: Iterator<Item = (Part<V>, Opt)> + Clone,
-    F: Fn(V) -> ValXs<'a, V>,
+    F: Fn(V) -> ValX<'a, V>,
 {
-    if let Some((part, opt)) = iter.next() {
-        use core::iter::once;
-        part.update(v, opt, |v| once(update(iter.clone(), last.clone(), v, f)))
-    } else {
-        last.0.update(v, last.1, f)
+    match path.split_first() {
+        Some((i, path)) => v.map_index(i, |v| update(v, path, f)),
+        None => f(v),
     }
 }
 
@@ -143,18 +121,6 @@ impl<'a, V: ValT + 'a> Part<V> {
                 v.range(from.as_ref()..upto.as_ref())
                     .map(|v| (v, p.cons(V::from(from.clone()..upto.clone())))),
             ),
-        }
-    }
-
-    fn update<F, I>(&self, v: V, opt: Opt, f: F) -> ValX<'a, V>
-    where
-        F: Fn(V) -> I,
-        I: Iterator<Item = ValX<'a, V>>,
-    {
-        match self {
-            Self::Index(idx) => v.map_index(idx, opt, f),
-            Self::Range(None, None) => v.map_values(opt, f),
-            Self::Range(from, upto) => v.map_range(from.as_ref()..upto.as_ref(), opt, f),
         }
     }
 }

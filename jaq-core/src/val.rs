@@ -4,7 +4,7 @@
 //! you need to implement the [`ValT`] trait.
 
 use crate::box_iter::BoxIter;
-use crate::path::Opt;
+use alloc::vec::Vec;
 use core::fmt::Display;
 use core::ops::{Add, Div, Mul, Neg, Rem, Sub};
 
@@ -103,45 +103,22 @@ pub trait ValT:
     /// This is used by `.[s:e]`, `.[s:]`, and `.[:e]`.
     fn range(self, range: Range<&Self>) -> ValR<Self>;
 
-    /// Map a function over the children of the value.
-    ///
-    /// This is used by
-    /// - `.[]  |= f` (`opt` = [`Opt::Essential`]) and
-    /// - `.[]? |= f` (`opt` = [`Opt::Optional`]).
-    ///
-    /// If the children of the value are undefined, then:
-    ///
-    /// - If `opt` is [`Opt::Essential`], return an error.
-    /// - If `opt` is [`Opt::Optional`] , return the input value.
-    fn map_values<'a, I: Iterator<Item = ValX<'a, Self>>>(
-        self,
-        opt: Opt,
-        f: impl Fn(Self) -> I,
-    ) -> ValX<'a, Self>;
-
     /// Map a function over the child of the value at the given index.
     ///
-    /// This is used by `.[k] |= f`.
+    /// This is used by `.[k] |= f` and `.[s:e] |= f`, where
+    /// the index for the latter is `{"start": s, "end": e}`.
     ///
-    /// See [`Self::map_values`] for the behaviour of `opt`.
-    fn map_index<'a, I: Iterator<Item = ValX<'a, Self>>>(
-        self,
-        index: &Self,
-        opt: Opt,
-        f: impl Fn(Self) -> I,
-    ) -> ValX<'a, Self>;
+    /// If there is no child at the index, then
+    /// this calls the function with null and creates the child.
+    fn map_index<'a>(self, index: &Self, f: impl FnOnce(Self) -> ValX<'a, Self>) -> ValX<'a, Self>;
 
-    /// Map a function over the slice of the value with the given range.
+    /// Delete all given paths at once.
     ///
-    /// This is used by `.[s:e] |= f`, `.[s:] |= f`, and `.[:e] |= f`.
+    /// This is used by `delpaths` and by `p |= f` if `f` yields no output.
     ///
-    /// See [`Self::map_values`] for the behaviour of `opt`.
-    fn map_range<'a, I: Iterator<Item = ValX<'a, Self>>>(
-        self,
-        range: Range<&Self>,
-        opt: Opt,
-        f: impl Fn(Self) -> I,
-    ) -> ValX<'a, Self>;
+    /// All paths refer to the original value, so
+    /// deleting one path does not influence what the others refer to.
+    fn del_paths<'a>(self, paths: Vec<Vec<Self>>) -> ValX<'a, Self>;
 
     /// Return a boolean representation of the value.
     ///

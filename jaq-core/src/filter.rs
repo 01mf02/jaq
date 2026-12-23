@@ -5,9 +5,8 @@ use crate::compile::{Bind, CallType, Fold, Pattern, Term as Ast, TermId as Id};
 use crate::data::{DataT, HasLut};
 use crate::fold::fold;
 use crate::val::{ValR, ValT, ValX, ValXs};
-use crate::{exn, rc_lazy_list, Bind as Arg, Error, Exn, RcList};
-use alloc::boxed::Box;
-use dyn_clone::DynClone;
+use crate::{exn, path, rc_lazy_list, Bind as Arg, Error, Exn, RcList};
+use alloc::{boxed::Box, vec::Vec};
 
 /// Combination of context and input value.
 pub type Cv<'a, D, T = <D as DataT>::V<'a>> = (Ctx<'a, D>, T);
@@ -16,16 +15,6 @@ type Cvp<'a, D> = Cv<'a, D, (<D as DataT>::V<'a>, RcList<<D as DataT>::V<'a>>)>;
 type ValPathXs<'a, V> = ValXs<'a, (V, RcList<V>), V>;
 
 type Lut<D> = crate::compile::Lut<Native<D>>;
-
-// we can unfortunately not make a `Box<dyn ... + Clone>`
-// that is why we have to go through the pain of making a new trait here
-pub trait Update<'a, V>: Fn(V) -> ValXs<'a, V> + DynClone {}
-
-impl<'a, V, T: Fn(V) -> ValXs<'a, V> + Clone> Update<'a, V> for T {}
-
-dyn_clone::clone_trait_object!(<'a, V> Update<'a, V>);
-
-type BoxUpdate<'a, V> = Box<dyn Update<'a, V> + 'a>;
 
 /// List of bindings.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -310,39 +299,6 @@ fn cartesian<'a, D: DataT>(l: &'a Id, r: &'a Id, cv: Cv<'a, D>) -> Pairs<'a, Val
     })
 }
 
-fn fold_update<'a, D: DataT>(
-    fold_type: &'a Fold<Id>,
-    path: &'a Id,
-    v: D::V<'a>,
-    mut xs: impl Iterator<Item = ValX<'a, Ctx<'a, D>, D::V<'a>>> + Clone + 'a,
-    f: BoxUpdate<'a, D::V<'a>>,
-) -> ValXs<'a, D::V<'a>> {
-    let ctx = match xs.next() {
-        Some(Ok(ctx)) => ctx,
-        Some(Err(e)) => return box_once(Err(e)),
-        None => match fold_type {
-            Fold::Reduce => return f(v),
-            Fold::Foreach(_) => return box_once(Ok(v)),
-        },
-    };
-
-    let rec = |v, (xs, f)| fold_update(fold_type, path, v, xs, f);
-    let update: BoxUpdate<_> = match fold_type {
-        Fold::Reduce => Box::new(move |v| rec(v, (xs.clone(), f.clone()))),
-        Fold::Foreach(None) => {
-            Box::new(move |v| flat_map_then_with(f(v), (xs.clone(), f.clone()), rec))
-        }
-        Fold::Foreach(Some(proj)) => {
-            let ctx_ = ctx.clone();
-            Box::new(move |v| {
-                let proj = proj.update((ctx_.clone(), v), f.clone());
-                flat_map_then_with(proj, (xs.clone(), f.clone()), rec)
-            })
-        }
-    };
-    path.update((ctx, v), update)
-}
-
 fn def_run<'a, D: DataT, T: 'a>(
     id: &'a Id,
     call_typ: &CallType,
@@ -376,14 +332,6 @@ fn def_run<'a, D: DataT, T: 'a>(
     }
 }
 
-fn reduce<'a, T: Clone + 'a, V: Clone + 'a, F>(xs: ValXs<'a, T, V>, init: V, f: F) -> ValXs<'a, V>
-where
-    F: Fn(T, V) -> ValXs<'a, V> + 'a,
-{
-    let xs = rc_lazy_list::List::from_iter(xs);
-    Box::new(fold(xs, init, f, |_| (), |_, _| None, Some))
-}
-
 fn lazy<I: Iterator, F: FnOnce() -> I>(f: F) -> impl Iterator<Item = I::Item> {
     core::iter::once_with(f).flatten()
 }
@@ -405,24 +353,10 @@ fn recurse_run<'a, T: Clone + 'a, V: 'a, I: Iterator<Item = ValR<T, V>> + 'a>(
     Box::new(id.chain(f(x).flatten().flat_map(|y| recurse_run(y, f))))
 }
 
-/// Runs `def recurse: (.[]? | recurse), .; v | recurse |= f`.
-///
-/// This uses a `recurse` different from that of `recurse_run`; in particular,
-/// `recurse_run` yields values from root to leafs, whereas
-/// this function performs updates from leafs to root.
-/// Performing updates from root to leafs can easily lead to
-/// nontermination or other weird effects, such as
-/// trying to update values that have been deleted.
-fn recurse_update<'a, V: ValT + 'a>(v: V, f: &dyn Update<'a, V>) -> ValXs<'a, V> {
-    use crate::path::Opt::Optional;
-    box_iter::then(v.map_values(Optional, |v| recurse_update(v, f)), f)
-}
-
 /// A filter which is implemented using function pointers.
 pub struct Native<D: DataT + ?Sized> {
     run: RunPtr<D>,
     paths: PathsPtr<D>,
-    update: UpdatePtr<D>,
 }
 
 type IdRunFn<'a, D, T> = fn(&Id, Cv<'a, D, T>) -> ValXs<'a, T, <D as DataT>::V<'a>>;
@@ -431,33 +365,22 @@ type IdRunFn<'a, D, T> = fn(&Id, Cv<'a, D, T>) -> ValXs<'a, T, <D as DataT>::V<'
 pub type RunPtr<D> = for<'a> fn(Cv<'a, D>) -> ValXs<'a, <D as DataT>::V<'a>>;
 /// Paths function pointer (see [`Id::paths`]).
 pub type PathsPtr<D> = for<'a> fn(Cvp<'a, D>) -> ValPathXs<'a, <D as DataT>::V<'a>>;
-/// Update function pointer (see [`Id::update`]).
-pub type UpdatePtr<D> =
-    for<'a> fn(Cv<'a, D>, BoxUpdate<'a, <D as DataT>::V<'a>>) -> ValXs<'a, <D as DataT>::V<'a>>;
 
 impl<D: DataT> Native<D> {
     /// Create a native filter from a run function.
     ///
     /// A filter created this way initially supports neither paths nor updates.
-    /// For that, use [`Self::with_paths`] and [`Self::with_update`].
+    /// For that, use [`Self::with_paths`].
     pub const fn new(run: RunPtr<D>) -> Self {
         Self {
             run,
             paths: |cv| box_once(Err(Exn::from(Error::path_expr(cv.1 .0)))),
-            update: |cv, _| box_once(Err(Exn::from(Error::path_expr(cv.1)))),
         }
     }
 
-    /// Specify a paths function (used for `path(...)`).
+    /// Specify a paths function (used for `path(...)` and `... |= f`).
     pub const fn with_paths(self, paths: PathsPtr<D>) -> Self {
         Self { paths, ..self }
-    }
-
-    /// Specify an update function (used for `filter |= ...`).
-    ///
-    /// If an update function is given, then a paths function should be implemented too.
-    pub const fn with_update(self, update: UpdatePtr<D>) -> Self {
-        Self { update, ..self }
     }
 }
 
@@ -517,20 +440,18 @@ impl Id {
                 })
             }
 
-            Ast::Update(path, f) => path.update(
-                (cv.0.clone(), cv.1),
-                Box::new(move |v| f.run((cv.0.clone(), v))),
-            ),
+            Ast::Update(path, f) => box_once(path.update(cv, f)),
             Ast::UpdateMath(path, op, f) => pipe(f, cv, move |cv, y| {
-                let u = move |x: D::V<'a>| box_once(op.run(x, y.clone()).map_err(Exn::from));
-                path.update(cv, Box::new(u))
+                let f = |x| Ok(op.run(x, y.clone())?);
+                box_once(path.update_with(cv, f))
             }),
             Ast::UpdateAlt(path, f) => pipe(f, cv, move |cv, y| {
-                let u = move |x: D::V<'a>| box_once(Ok(if x.as_bool() { x } else { y.clone() }));
-                path.update(cv, Box::new(u))
+                let f = |x: D::V<'a>| Ok(if x.as_bool() { x } else { y.clone() });
+                box_once(path.update_with(cv, f))
             }),
             Ast::Assign(path, f) => pipe(f, cv, move |cv, y| {
-                path.update(cv, Box::new(move |_| box_once(Ok(y.clone()))))
+                let f = |_| Ok(y.clone());
+                box_once(path.update_with(cv, f))
             }),
             Ast::Logic(l, stop, r) => pipe(l, cv, move |cv, l| {
                 if l.as_bool() == *stop {
@@ -659,80 +580,69 @@ impl Id {
         }
     }
 
-    /// `p.update((c, v), f)` returns the output of `v | p |= f` in the context `c`.
-    pub fn update<'a, D: DataT>(
-        &self,
-        cv: Cv<'a, D>,
-        f: BoxUpdate<'a, D::V<'a>>,
-    ) -> ValXs<'a, D::V<'a>> {
-        let err = |v| box_once(Err(Exn::from(Error::path_expr(v))));
-        match &cv.0.lut().terms[self.0] {
-            Ast::ToString => err(cv.1),
-            Ast::Int(_) | Ast::Num(_) | Ast::Str(_) => err(cv.1),
-            Ast::Arr(_) | Ast::ObjEmpty | Ast::ObjSingle(..) | Ast::ObjSum(..) => err(cv.1),
-            Ast::Neg(_) | Ast::Logic(..) | Ast::Math(..) | Ast::Cmp(..) => err(cv.1),
-            Ast::Update(..) | Ast::Assign(..) => err(cv.1),
-            Ast::UpdateMath(..) | Ast::UpdateAlt(..) => err(cv.1),
-            // jq implements updates on `try ... catch` and `label`, but
-            // I do not see how to implement this in jaq
-            Ast::TryCatch(..) | Ast::Label(..) => err(cv.1),
+    /// Return the paths of `v | path(self)` in the context `c`, in order.
+    fn path_vecs<'a, D: DataT>(&self, (c, v): Cv<'a, D>) -> ValX<'a, Vec<Vec<D::V<'a>>>, D::V<'a>> {
+        let paths = self.paths((c, (v, RcList::new())));
+        paths.map(|vp| Ok(vp?.1.to_reversed_vec())).collect()
+    }
 
-            Ast::Id => f(cv.1),
-            Ast::Recurse => recurse_update(cv.1, &f),
-            Ast::Path(l, path) => {
-                let path = path.map_ref(|i| {
-                    let cv = cv.clone();
-                    crate::into_iter::collect_if_once(move || i.run(cv))
-                });
-                let f = move |v| {
-                    let mut paths = path.clone().explode();
-                    box_once(paths.try_fold(v, |acc, path| path?.update(acc, &f)))
-                };
-                l.update(cv, Box::new(f))
+    /// Return `v` where every value `x` at a path of `v | path(self)` is replaced by `f(x)`.
+    fn update_with<'a, D: DataT>(
+        &self,
+        (ctx, v): Cv<'a, D>,
+        f: impl Fn(D::V<'a>) -> ValX<'a, D::V<'a>>,
+    ) -> ValX<'a, D::V<'a>> {
+        let paths = self.path_vecs((ctx, v.clone()))?;
+        paths.iter().try_fold(v, |v, p| path::update(v, p, &f))
+    }
+
+    /// Return the output of `v | self |= f` in the context `c`.
+    ///
+    /// Every value at a path of `v | path(self)` is replaced by
+    /// the first output of `f`. If there is no output, then the path is
+    /// deleted once all other paths have been updated.
+    fn update<'a, D: DataT>(&self, (ctx, mut v): Cv<'a, D>, f: &Self) -> ValX<'a, D::V<'a>> {
+        let f = |v| f.run((ctx.clone(), v)).next().transpose();
+        let mut paths = self.path_vecs((ctx.clone(), v.clone()))?;
+        let last = paths.pop();
+        let get = |v: &D::V<'a>, path: &[_]| path.iter().try_fold(v.clone(), |v, i| v.index(i));
+
+        let mut del = Vec::new();
+        for path in paths {
+            match f(get(&v, &path)?)? {
+                Some(y) => v = path::update(v, &path, &|_| Ok(y.clone()))?,
+                None => del.push(path),
             }
-            Ast::Pipe(l, None, r) => l.update(
-                (cv.0.clone(), cv.1),
-                Box::new(move |v| r.update((cv.0.clone(), v), f.clone())),
-            ),
-            Ast::Pipe(l, Some(pat), r) => reduce(
-                run_and_bind(l, (cv.0, cv.1.clone()), pat),
-                cv.1,
-                move |ctx, v| r.update((ctx, v), f.clone()),
-            ),
-            Ast::Comma(l, r) => flat_map_then_with(
-                l.update((cv.0.clone(), cv.1), f.clone()),
-                (cv.0, f),
-                move |v, (ctx, f)| r.update((ctx, v), f),
-            ),
-            Ast::Ite(if_, then_, else_) => reduce(if_.run(cv.clone()), cv.1, move |x, v| {
-                if x.as_bool() { then_ } else { else_ }.update((cv.0.clone(), v), f.clone())
-            }),
-            Ast::Alt(l, r) => {
-                let some_true = l.run(cv.clone()).any(|y| y.map_or(true, |y| y.as_bool()));
-                if some_true { l } else { r }.update(cv, f)
+        }
+        if let Some(path) = last {
+            let empty_obj = D::V::from_map([])?;
+            let old = get(&v, &path)?;
+            // slices are indexed by objects, which are the largest values
+            let slice = path.iter().any(|i| *i >= empty_obj);
+            if old.as_bool() && !slice {
+                // the path exists and no other path will be updated after it, so
+                // move the value into `f` to allow for constant-time updates
+                drop(old);
+                let empty = core::cell::Cell::new(false);
+                v = path::update(v, &path, &|x| {
+                    let y = f(x)?;
+                    empty.set(y.is_none());
+                    Ok(y.unwrap_or_else(|| false.into()))
+                })?;
+                if empty.get() {
+                    del.push(path);
+                }
+            } else {
+                match f(old)? {
+                    Some(y) => v = path::update(v, &path, &|_| Ok(y.clone()))?,
+                    None => del.push(path),
+                }
             }
-            Ast::Fold(xs, pat, init, update, fold_type) => {
-                let xs = rc_lazy_list::List::from_iter(run_and_bind(xs, cv.clone(), pat));
-                let rec = move |v| fold_update(fold_type, update, v, xs.clone(), f.clone());
-                init.update(cv, Box::new(rec))
-            }
-            Ast::Var(v) => match cv.0.vars.get(*v).unwrap() {
-                Bind::Var(_) => err(cv.1),
-                Bind::Fun(l) => l.0.update((cv.0.with_vars(l.1.clone()), cv.1), f),
-                Bind::Label(l) => box_once(Err(Exn(exn::Inner::Break(*l)))),
-            },
-            Ast::CallDef(id, args, skip, _call_typ) => {
-                let init = cv.1.clone();
-                let cvs = bind_vars(args, cv.0.clone().skip_vars(*skip), cv, Clone::clone);
-                reduce(cvs, init, move |cv, v| id.update((cv.0, v), f.clone()))
-            }
-            Ast::Native(id, args) => {
-                let init = cv.1.clone();
-                let cvs = bind_vars(args, cv.0.with_vars(Vars::new([])), cv, Clone::clone);
-                reduce(cvs, init, move |cv, v| {
-                    (cv.0.lut().funs[*id].update)((cv.0, v), f.clone())
-                })
-            }
+        }
+        if del.is_empty() {
+            Ok(v)
+        } else {
+            v.del_paths(del)
         }
     }
 }

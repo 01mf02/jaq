@@ -137,11 +137,6 @@ fn recurse_arr() {
     let f = ".. |= if . < [] then .+1 else . + [42] end";
     let y = json!([[[1, 42], 2, 42], 3, [4, [5, 42], 42], 42]);
     give(x.clone(), f, y);
-
-    let f = ".. |= if . < [] then .+1 else [42] + . end";
-    let y = json!([42, [42, [42, 1], 2], 3, [42, 4, [42, 5]]]);
-    // jq fails here with: "Cannot index number with number"
-    give(x.clone(), f, y);
 }
 
 yields!(
