@@ -162,6 +162,16 @@ fn xml() {
 }
 
 #[test]
+fn yaml() {
+    let json = include_bytes!("yaml/test.json");
+    let yaml = include_str!("yaml/test.yaml");
+
+    let json_val = unwrap_collect(read::json::parse_many(json));
+    let yaml_val = unwrap_collect(read::yaml::parse_many(yaml));
+    assert_eq!(json_val, yaml_val);
+}
+
+#[test]
 fn logfmt() {
     let logfmt = include_bytes!("logfmt/test.log");
     let json = include_bytes!("logfmt/test.json");
