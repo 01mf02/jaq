@@ -146,17 +146,12 @@ fn ns_plain_one_line(s: &[u8]) -> bool {
 }
 
 fn must_quote(s: &[u8]) -> bool {
-    let null = ["null", "Null", "NULL"];
-    let on = ["on", "On", "ON"];
-    let off = ["off", "Off", "OFF"];
-    let yes = ["yes", "Yes", "YES"];
-    let no = ["no", "No", "NO"];
-    let true_ = ["True", "TRUE", "true"];
-    let false_ = ["False", "FALSE", "false"];
-    let inf = [".inf", ".Inf", ".INF"];
-    let nan = [".nan", ".NaN", ".NAN"];
-    let kws = [&null, &on, &off, &yes, &no, &true_, &false_, &inf, &nan];
-    let kws = kws.map(|a| a.map(str::as_bytes));
+    let mut kws = [
+        "Null", "On", "Off", "Yes", "No", "True", "False", ".Inf", ".NaN",
+    ]
+    .iter()
+    .flat_map(|s| [s.to_lowercase(), s.to_string(), s.to_uppercase()])
+    .map(String::into_bytes);
 
     // https://yaml.org/spec/1.2.2/#912-document-markers
     let c_forbidden = |s: &[u8]| s.starts_with(b"---") || s.starts_with(b"...");
@@ -168,11 +163,7 @@ fn must_quote(s: &[u8]) -> bool {
         is_pos_num(postfix.next().unwrap_or(s))
     };
 
-    s == b"~"
-        || c_forbidden(s)
-        || is_num(s)
-        || kws.iter().any(|ss| ss.contains(&s))
-        || !ns_plain_one_line(s)
+    s == b"~" || c_forbidden(s) || is_num(s) || kws.any(|kw| kw == s) || !ns_plain_one_line(s)
 }
 
 #[test]
