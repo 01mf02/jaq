@@ -21,13 +21,15 @@ jobs:
 
     - uses: dtolnay/rust-toolchain@1.69
     - name: Check jaq-core
-      working-directory: jaq-core
-      run: cargo check
+      run: cargo check -p jaq-core
 
     - uses: dtolnay/rust-toolchain@1.70
+    - name: Check jaq-json
+      run: cargo check -p jaq-json
+
+    - uses: dtolnay/rust-toolchain@1.85
     - name: Check jaq-all
-      working-directory: jaq-all
-      run: cargo check
+      run: cargo check -p jaq-all
 
     - uses: dtolnay/rust-toolchain@1.89
     - name: Check
