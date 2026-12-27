@@ -153,28 +153,29 @@ impl<'a, D: DataT> Ctx<'a, D> {
 /// and return the enhanced contexts together with the original value of `cv`.
 ///
 /// This is used when we call filters with variable arguments.
-fn bind_vars<'a, D: DataT, T: 'a + Clone>(
+fn bind_vars<'a, D: DataT, T: 'a + Clone, U: 'a + Clone>(
     args: &'a [Arg<Id>],
     ctx: Ctx<'a, D>,
     cv: Cv<'a, D, T>,
     proj: fn(&T) -> D::V<'a>,
-) -> ValXs<'a, Cv<'a, D, T>, D::V<'a>> {
+    keep: fn(T) -> U,
+) -> ValXs<'a, Cv<'a, D, U>, D::V<'a>> {
     match args.split_first() {
         Some((Arg::Var(arg), [])) => map_with(
             arg.run((cv.0.clone(), proj(&cv.1))),
-            (ctx, cv.1),
+            (ctx, keep(cv.1)),
             |y, (ctx, v)| Ok((ctx.cons_var(y?), v)),
         ),
-        Some((Arg::Fun(arg), [])) => box_once(Ok((ctx.cons_fun((*arg, cv.0)), cv.1))),
+        Some((Arg::Fun(arg), [])) => box_once(Ok((ctx.cons_fun((*arg, cv.0)), keep(cv.1)))),
         Some((Arg::Var(arg), rest)) => flat_map_then_with(
             arg.run((cv.0.clone(), proj(&cv.1))),
             (ctx, cv),
-            move |y, (ctx, cv)| bind_vars(rest, ctx.cons_var(y), cv, proj),
+            move |y, (ctx, cv)| bind_vars(rest, ctx.cons_var(y), cv, proj, keep),
         ),
         Some((Arg::Fun(arg), rest)) => {
-            bind_vars(rest, ctx.cons_fun((*arg, cv.0.clone())), cv, proj)
+            bind_vars(rest, ctx.cons_fun((*arg, cv.0.clone())), cv, proj, keep)
         }
-        None => box_once(Ok((ctx, cv.1))),
+        None => box_once(Ok((ctx, keep(cv.1)))),
     }
 }
 
@@ -558,12 +559,12 @@ impl Id {
                     data: data.clone(),
                     labels: cv.0.labels,
                 };
-                let cvs = bind_vars(args, cv.0.clone().skip_vars(*skip), cv, Clone::clone);
+                let cvs = bind_vars(args, cv.0.clone().skip_vars(*skip), cv, Clone::clone, |v| v);
                 let (into, from) = (exn::CallInput::Run, exn::CallInput::unwrap_run);
                 def_run(id, call_typ, cvs, Id::run, with_vars, into, from)
             }
             Ast::Native(id, args) => {
-                let cvs = bind_vars(args, cv.0.with_vars(Vars::new([])), cv, Clone::clone);
+                let cvs = bind_vars(args, cv.0.with_vars(Vars::new([])), cv, Clone::clone, |v| v);
                 flat_map_then(cvs, |cv| (cv.0.lut().funs[*id].run)(cv))
             }
             Ast::Label(id) => label_run(cv, |cv| id.run(cv)),
@@ -644,13 +645,13 @@ impl Id {
                     data: data.clone(),
                     labels: cv.0.labels,
                 };
-                let cvs = bind_vars(args, cv.0.clone().skip_vars(*skip), cv, proj_val);
+                let cvs = bind_vars(args, cv.0.clone().skip_vars(*skip), cv, proj_val, |v| v);
                 let (into, from) = (exn::CallInput::Paths, exn::CallInput::unwrap_paths);
                 def_run(id, call_typ, cvs, Id::paths, with_vars, into, from)
             }
             Ast::Label(id) => label_run(cv, |cv| id.paths(cv)),
             Ast::Native(id, args) => {
-                let cvs = bind_vars(args, cv.0.with_vars(Vars::new([])), cv, proj_val);
+                let cvs = bind_vars(args, cv.0.with_vars(Vars::new([])), cv, proj_val, |v| v);
                 flat_map_then(cvs, |cv| (cv.0.lut().funs[*id].paths)(cv))
             }
         }
@@ -663,6 +664,7 @@ impl Id {
         f: BoxUpdate<'a, D::V<'a>>,
     ) -> ValXs<'a, D::V<'a>> {
         let err = |v| box_once(Err(Exn::from(Error::path_expr(v))));
+        let keep = |_| ();
         match &cv.0.lut().terms[self.0] {
             Ast::ToString => err(cv.1),
             Ast::Int(_) | Ast::Num(_) | Ast::Str(_) => err(cv.1),
@@ -720,12 +722,12 @@ impl Id {
             },
             Ast::CallDef(id, args, skip, _call_typ) => {
                 let init = cv.1.clone();
-                let cvs = bind_vars(args, cv.0.clone().skip_vars(*skip), cv, Clone::clone);
+                let cvs = bind_vars(args, cv.0.clone().skip_vars(*skip), cv, Clone::clone, keep);
                 reduce(cvs, init, move |cv, v| id.update((cv.0, v), f.clone()))
             }
             Ast::Native(id, args) => {
                 let init = cv.1.clone();
-                let cvs = bind_vars(args, cv.0.with_vars(Vars::new([])), cv, Clone::clone);
+                let cvs = bind_vars(args, cv.0.with_vars(Vars::new([])), cv, Clone::clone, keep);
                 reduce(cvs, init, move |cv, v| {
                     (cv.0.lut().funs[*id].update)((cv.0, v), f.clone())
                 })
