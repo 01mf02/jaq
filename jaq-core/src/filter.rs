@@ -275,7 +275,7 @@ fn fold_run<'a, D: DataT, T: Clone + 'a>(
     fold_type: &'a Fold<Id>,
     run: IdRunFn<'a, D, T>,
 ) -> ValXs<'a, T, D::V<'a>> {
-    let init = run(init, cv.clone());
+    let init = run(init, cv);
     let update = move |ctx, v| run(update, (ctx, v));
     let inner = |_, y: &T| Some(y.clone());
     let inner_proj = |ctx, y: &T| Some((ctx, y.clone()));
