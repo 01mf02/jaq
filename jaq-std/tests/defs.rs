@@ -198,6 +198,12 @@ fn select() {
 }
 
 yields!(
+    setpath_reduce,
+    r#"reduce range(10000) as $i ({}; setpath(["k\($i)"]; $i)) | .k9999"#,
+    9999
+);
+
+yields!(
     significand_inf,
     "infinite | significand | . == infinite",
     true
