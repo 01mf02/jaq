@@ -162,7 +162,7 @@ fn bind_vars<'a, D: DataT, T: 'a + Clone, U: 'a + Clone>(
 ) -> ValXs<'a, Cv<'a, D, U>, D::V<'a>> {
     match args.split_first() {
         Some((Arg::Var(arg), [])) => map_with(
-            arg.run((cv.0.clone(), proj(&cv.1))),
+            arg.run((cv.0, proj(&cv.1))),
             (ctx, keep(cv.1)),
             |y, (ctx, v)| Ok((ctx.cons_var(y?), v)),
         ),
