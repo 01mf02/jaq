@@ -149,10 +149,28 @@ impl<'a, D: DataT> Ctx<'a, D> {
     }
 }
 
-/// Enhance the context `ctx` with variables bound to the outputs of `args` executed on `cv`,
-/// and return the enhanced contexts together with the original value of `cv`.
+/// Enhance `ctx` with variables bound to the outputs of `args` executed on `cv`.
 ///
-/// This is used when we call filters with variable arguments.
+/// This function is used when we call filters with arguments, such as
+/// `limit($n; g)`.
+/// It is pretty complex because it is used with small tweaks for
+/// binding variables in function calls such as `f`, `path(f)`, and `f |= g`.
+///
+/// When running `f` and `f |= g`, the input `T` is just a value, whereas
+/// when running `path(f)`, the input `T` is a value-path pair.
+/// The role of `proj` is to project the input type to
+/// a value that we can run argument filters with.
+///
+/// When running `f` and `path(f)`, this function must
+/// return the original input, because we also pass the input to the RHS of `f`.
+/// However, when running `f |= g`, this function does not have to
+/// return the original input, because we pass an accumulator to the RHS of `f`,
+/// instead of the original input.
+/// While it would be technically correct to also return the original input
+/// in case of `f |= g`, it would produce unnecessary clones of the input.
+/// Therefore, we return
+/// `U = T`  in case of `f` and `path(f)`, by using `keep = |v| v`, and
+/// `U = ()` in case of `f |= g`, by using `keep = |_| ()`.
 fn bind_vars<'a, D: DataT, T: 'a + Clone, U: 'a + Clone>(
     args: &'a [Arg<Id>],
     ctx: Ctx<'a, D>,
