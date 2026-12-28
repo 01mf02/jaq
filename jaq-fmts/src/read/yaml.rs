@@ -9,7 +9,19 @@ use saphyr_parser::{Event, Input, Parser, ScalarStyle, ScanError, Tag};
 pub fn parse_many(s: &str) -> impl Iterator<Item = Result<Val, Error>> + '_ {
     let mut st = State::new(Parser::new_from_str(s));
     assert!(matches!(st.next(), Ok((Event::StreamStart, _))));
-    core::iter::from_fn(move || st.parse_stream_entry())
+    until_end(core::iter::from_fn(move || st.parse_stream_entry()))
+}
+
+/// Return iterator output until first `Err` or `None`, including it in the output.
+fn until_end<T, E>(iter: impl Iterator<Item = Result<T, E>>) -> impl Iterator<Item = Result<T, E>> {
+    let mut iter = iter;
+    let mut cont = true;
+
+    core::iter::from_fn(move || {
+        let x = cont.then(|| iter.next()).flatten();
+        cont = matches!(x, Some(Ok(_)));
+        x
+    })
 }
 
 /// Error span.
