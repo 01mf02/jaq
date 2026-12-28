@@ -95,7 +95,7 @@ impl Num {
 
     pub(crate) fn length(&self) -> Self {
         match self {
-            Self::Int(i) => Self::Int(i.abs()),
+            Self::Int(i) => int_or_big(i.checked_abs(), [*i], |[i]| BigInt::from(i.into_parts().1)),
             Self::BigInt(i) => match i.sign() {
                 Sign::Plus | Sign::NoSign => Self::BigInt(i.clone()),
                 Sign::Minus => Self::BigInt(BigInt::from(i.magnitude().clone()).into()),
@@ -393,6 +393,16 @@ fn float_cmp(left: f64, right: f64) -> Ordering {
     }
 }
 
+/// Remove leading zeroes that are followed by a digit.
+fn strip_zeroes(mut n: &str) -> &str {
+    loop {
+        match n.strip_prefix('0') {
+            Some(n_) if n_.starts_with(|c: char| c.is_ascii_digit()) => n = n_,
+            _ => return n,
+        }
+    }
+}
+
 impl fmt::Display for Num {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -402,7 +412,7 @@ impl fmt::Display for Num {
             Self::Float(f64::INFINITY) => write!(f, "Infinity"),
             Self::Float(f64::NEG_INFINITY) => write!(f, "-Infinity"),
             Self::Float(x) => ryu::Buffer::new().format_finite(*x).fmt(f),
-            Self::Dec(n) => write!(f, "{n}"),
+            Self::Dec(n) => write!(f, "{}", strip_zeroes(n)),
         }
     }
 }

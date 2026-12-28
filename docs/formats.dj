@@ -430,6 +430,27 @@ $ jaq . examples/test.xhtml
 The output contains several values consisting only of whitespace, such as `"\n    "`.
 These are conserved by jaq because XML is a whitespace-sensitive format.
 
+::: Advanced
+As mentioned above, jaq neither escapes nor unescapes regular strings:
+
+```
+$ echo "<p>Tom &amp; Jerry</p>" | jaq --from xml -r '.c[]'
+Tom &amp; Jerry
+```
+
+However, when writing attribute names, jaq replaces double quotes with `&quot;`.
+This is necessary to preserve double quotes in singly-quoted attributes:
+
+```
+$ echo '<br title='\''"Breaking" News'\''/>'
+<br title='"Breaking" News'/>
+$ echo '<br title='\''"Breaking" News'\''/>' | jaq --from xml -r '.a.title'
+"Breaking" News
+$ echo '<br title='\''"Breaking" News'\''/>' | jaq --from xml --to xml
+<br title="&quot;Breaking&quot; News"/>
+```
+:::
+
 
 ## logfmt
 

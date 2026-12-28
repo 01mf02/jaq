@@ -142,34 +142,28 @@ fn ns_plain_one_line(s: &[u8]) -> bool {
         }
         prev = c;
     }
-    true
+    !s_white(prev)
 }
 
 fn must_quote(s: &[u8]) -> bool {
-    let null = ["null", "Null", "NULL"];
-    let on = ["on", "On", "ON"];
-    let off = ["off", "Off", "OFF"];
-    let yes = ["yes", "Yes", "YES"];
-    let no = ["no", "No", "NO"];
-    let true_ = ["True", "TRUE", "true"];
-    let false_ = ["False", "FALSE", "false"];
-    let inf = [".inf", ".Inf", ".INF"];
-    let nan = [".nan", ".NaN", ".NAN"];
-    let kws = [&null, &on, &off, &yes, &no, &true_, &false_, &inf, &nan];
-    let kws = kws.map(|a| a.map(str::as_bytes));
+    let mut kws = [
+        "Null", "On", "Off", "Yes", "No", "True", "False", ".Inf", ".NaN",
+    ]
+    .iter()
+    .flat_map(|s| [s.to_lowercase(), s.to_string(), s.to_uppercase()])
+    .map(String::into_bytes);
 
     // https://yaml.org/spec/1.2.2/#912-document-markers
-    let is_doc_marker = |s: &[u8]| matches!(s, b"---" | b"...");
+    let c_forbidden = |s: &[u8]| s.starts_with(b"---") || s.starts_with(b"...");
 
     // number overapproximation
     let is_pos_num = |s: &[u8]| s.first().is_some_and(u8::is_ascii_digit);
-    let is_num = |s: &[u8]| is_pos_num(s.strip_prefix(b"-").unwrap_or(s));
+    let is_num = |s: &[u8]| {
+        let mut postfix = [b"+", b"-", b"."].iter().filter_map(|c| s.strip_prefix(*c));
+        is_pos_num(postfix.next().unwrap_or(s))
+    };
 
-    s == b"~"
-        || is_doc_marker(s)
-        || is_num(s)
-        || kws.iter().any(|ss| ss.contains(&s))
-        || !ns_plain_one_line(s)
+    s == b"~" || c_forbidden(s) || is_num(s) || kws.any(|kw| kw == s) || !ns_plain_one_line(s)
 }
 
 #[test]
@@ -195,10 +189,17 @@ fn must_quote_test() {
     assert!(!must_quote(b"What hath God wrought"));
     assert!(!must_quote(b"What hath God wrought?"));
 
+    assert!(!must_quote(b"Hi"));
+    assert!(must_quote(b" Hi"));
+    assert!(must_quote(b"Hi "));
+
     assert!(!must_quote(b"a# bla"));
     assert!(must_quote(b"a # bla"));
     assert!(!must_quote(b"a:1"));
     assert!(must_quote(b"a: 1"));
+
+    assert!(must_quote(b"--- x"));
+    assert!(must_quote(b"... x"));
 
     assert!(!must_quote(b"(a)"));
     assert!(!must_quote(b"_a_"));
@@ -208,8 +209,12 @@ fn must_quote_test() {
     assert!(!must_quote(b"Beer is good! Are you sure? Hmm ... Yes."));
     assert!(!must_quote(b"Sure?"));
 
+    assert!(must_quote(b"+1"));
     assert!(must_quote(b"-1"));
+    assert!(must_quote(b".1"));
+    assert!(!must_quote(b"+a1"));
     assert!(!must_quote(b"-a1"));
+    assert!(!must_quote(b".a1"));
 }
 
 /// Write a value as YAML document, without explicit document start/end markers.

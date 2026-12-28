@@ -154,10 +154,11 @@ impl<'a> TryFrom<&'a Val> for Xml<&'a [u8]> {
 macro_rules! write_kvs {
     ($w:ident, $a:ident, $f:expr) => {{
         $a.iter().try_for_each(|(k, v)| {
+            use bstr::ByteSlice;
             write!($w, " ")?;
             $f(k)?;
             write!($w, "=\"")?;
-            $f(v)?;
+            $f(&v.replace(b"\"", b"&quot;"))?;
             write!($w, "\"")
         })
     }};
