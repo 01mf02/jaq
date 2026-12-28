@@ -93,9 +93,6 @@ def   scan_(re; flags): matches(re; flags)[] | [.[].string] | if .[1] then .[1:]
 def   match(re; flags): matches(re; flags)[] | .[0] + { captures: .[1:] };
 def capture(re; flags): matches(re; flags)[] | capture_of_match;
 
-def split($sep):
-  if isstring and ($sep | isstring) then . / $sep
-  else error("split input and separator must be strings") end;
 def split (re; flags): split_(re; flags + "g");
 def splits(re; flags): split(re; flags)[];
 

@@ -555,6 +555,15 @@ where
         ("rtrim", v(0), |cv| {
             bome(cv.1.trim_utf8_with(ByteSlice::trim_end))
         }),
+        ("split", v(1), |cv| {
+            unary(cv, |s, sep| {
+                if s.is_utf8_str() && sep.is_utf8_str() {
+                    s / sep
+                } else {
+                    Err(Error::str("split input and separator must be strings"))
+                }
+            })
+        }),
         ("escape_sh", v(0), |cv| {
             bome(
                 cv.1.try_as_utf8_bytes()
