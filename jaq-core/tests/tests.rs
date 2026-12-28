@@ -133,6 +133,10 @@ fn precedence() {
     give(json!(null), "2 * 3 + 1", json!(7));
 }
 
+yields!(alt_upd_prec, r#"{a: 1, b: 2} | .a // .b += 1"#, 1);
+yields!(mul_mod_prec, " 2 * 5 % 3", 1);
+yields!(div_mod_prec, "10 / 5 % 3", 2);
+
 // these tests use the trick that `try t catch c` is valid syntax only for atomic terms `t`
 // TODO for v2.0
 //yields!(atomic_def, "try def x: 1; x + x catch 0", 2);

@@ -191,5 +191,5 @@ fn update_complex() {
     fail(json!(0), "0 |= .+1", Error::path_expr(Val::from(0usize)));
 }
 
-yields!(alt_update_l, "[1, 2] | .[] // . |= 3", [3, 3]);
+yields!(alt_update_l, "[1, 2] | (.[] // .) |= 3", [3, 3]);
 yields!(alt_update_r, "[] | .[] // . |= 3", 3);
