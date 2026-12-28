@@ -113,9 +113,9 @@ dependencies = [
 
 [[package]]
 name = "codesnake"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56a42f52649afc3d3378670ccaaab507e48edd165c29a1591fa027745fffd743"
+checksum = "96abbb386ee136991d378c90ba9cddd327efaaec3bf67bff183001a16a33c72b"
 
 [[package]]
 name = "console_log"
