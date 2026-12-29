@@ -15,11 +15,12 @@ def sections:
   # spare the first child, which is the header
   .c[1:][] |= sections;
 
-def li:
-  {t: "li", c: [
-    {t: "a", a: {"href": "#" + .a.id}, c: .c[0].c[0]},
-    {t: "ul", c: .c[1:] | map(li)}
-  ]};
+def li($level):
+  ["\n" + "  "*$level, {t: "li", c: [
+    # c[:-1] strips away the anchor link
+    {t: "a", a: {"href": "#" + .a.id}, c: .c[0].c[:-1]},
+   ({t: "ul", c: .c[1:] | map(li($level + 1))} | select(.c != []))
+  ]}];
 
 def transform_section_headers:
   (.. | select(.t? == "section")) |= (
@@ -72,5 +73,5 @@ def transform_body:
 
 ($body | fromxml | transform_body) as $body |
 (.. | select(.t?    == "style")).c = [$style] |
-(.. | select(.t?    == "ul"   )).c = [$body.c[] | sections | li] |
+(.. | select(.t?    == "ul"   )).c = [$body.c[] | sections | li(4)] |
 (.. | select(.a?.id == "main" )).c =  $body.c
