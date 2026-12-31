@@ -10,7 +10,7 @@ use core::fmt::{self, Display, Formatter};
 use filter::run;
 use jaq_all::data::{Filter, Runner};
 use jaq_all::fmts::read;
-use jaq_all::fmts::write::{with_stdout, write, Writer};
+use jaq_all::fmts::write::{write, Writer};
 use jaq_all::jaq_core::Vars;
 use jaq_all::json::write::{Pp, Styles};
 use jaq_all::json::Val;
@@ -113,14 +113,24 @@ impl Cli {
     }
 }
 
-fn with_output<T>(
+fn with_output<T, E: From<io::Error>>(
     stdout: &mut io::Stdout,
     file: Option<&mut std::fs::File>,
-    f: impl FnOnce(&mut dyn Write) -> T,
-) -> T {
+    f: impl FnOnce(&mut dyn Write) -> Result<T, E>,
+) -> Result<T, E> {
+    use std::io::IsTerminal;
     match file {
-        Some(file) => f(file),
-        None => with_stdout(stdout, f),
+        None if stdout.is_terminal() => f(&mut stdout.lock()),
+        file => {
+            let write: &mut dyn Write = match file {
+                Some(file) => file,
+                None => &mut stdout.lock(),
+            };
+            let mut writer = io::BufWriter::new(write);
+            let y = f(&mut writer)?;
+            writer.flush()?;
+            Ok(y)
+        }
     }
 }
 
