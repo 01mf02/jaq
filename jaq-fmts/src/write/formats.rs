@@ -50,7 +50,17 @@ pub fn write(w: &mut dyn Write, writer: &Writer, val: &Val) -> Result {
         writeln!(w, "...")?;
     }
 
+    // consoles usually flush when printing "\n"
+    // if we did not print "\n" at the end, flush manually
     // when running `jaq -jn '"prompt> " | (., input)'`,
     // this flush is necessary to make "prompt> " appear first
-    w.flush()
+    if end == b"\n" {
+        // this case is critical when writing to files; e.g.,
+        // `seq 1000 | strace -ce trace=write jaq  > foo` and
+        // `seq 1000 | strace -ce trace=write jaq -o foo`
+        // both show a single `write` syscall due to not flushing here
+        Ok(())
+    } else {
+        w.flush()
+    }
 }
