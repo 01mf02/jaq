@@ -35,13 +35,15 @@ pub fn write(w: &mut dyn Write, writer: &Writer, val: &Val) -> Result {
         (_, Format::LogFmt) => map_err_to_string(logfmt::Row::try_from(val))?.write(w)?,
     };
 
-    w.write_all(match format {
+    let end: &[u8] = match format {
         Format::Cbor | Format::Toml => b"",
+        Format::Yaml | Format::LogFmt | Format::Csv | Format::Tsv => b"\n",
+        Format::Json | Format::Raw | Format::Raw0 | Format::Xml if *join => b"",
+        Format::Json | Format::Raw | Format::Xml => b"\n",
         Format::Raw0 => b"\0",
-        Format::Yaml | Format::Csv | Format::Tsv => b"\n",
-        _ if *join => b"",
-        _ => b"\n",
-    })?;
+    };
+
+    w.write_all(end)?;
 
     if yaml_doc {
         // end of YAML document
