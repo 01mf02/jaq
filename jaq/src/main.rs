@@ -113,6 +113,16 @@ impl Cli {
     }
 }
 
+fn buffered<T, E: From<io::Error>>(
+    write: &mut dyn Write,
+    f: impl FnOnce(&mut dyn Write) -> Result<T, E>,
+) -> Result<T, E> {
+    let mut writer = io::BufWriter::new(write);
+    let y = f(&mut writer);
+    writer.flush()?;
+    y
+}
+
 fn with_output<T, E: From<io::Error>>(
     stdout: &mut io::Stdout,
     file: Option<&mut std::fs::File>,
@@ -121,16 +131,8 @@ fn with_output<T, E: From<io::Error>>(
     use std::io::IsTerminal;
     match file {
         None if stdout.is_terminal() => f(&mut stdout.lock()),
-        file => {
-            let write: &mut dyn Write = match file {
-                Some(file) => file,
-                None => &mut stdout.lock(),
-            };
-            let mut writer = io::BufWriter::new(write);
-            let y = f(&mut writer);
-            writer.flush()?;
-            y
-        }
+        Some(file) => buffered(file, f),
+        None => buffered(&mut stdout.lock(), f),
     }
 }
 
