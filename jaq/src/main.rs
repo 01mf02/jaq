@@ -127,9 +127,9 @@ fn with_output<T, E: From<io::Error>>(
                 None => &mut stdout.lock(),
             };
             let mut writer = io::BufWriter::new(write);
-            let y = f(&mut writer)?;
+            let y = f(&mut writer);
             writer.flush()?;
-            Ok(y)
+            y
         }
     }
 }
