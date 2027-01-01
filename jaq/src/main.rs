@@ -210,9 +210,8 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
                 std::fs::set_permissions(path, perms)?;
             } else {
                 last = with_output(out, output_file.as_deref_mut(), |out| {
-                    run(runner, &filter, vars.clone(), input, |v| {
-                        write(out, writer, &v)
-                    })
+                    let write = |v| write(out, writer, &v);
+                    run(runner, &filter, vars.clone(), input, write)
                 })?;
             }
         }
