@@ -198,8 +198,9 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
                     .prefix("jaq")
                     .tempfile_in(location)?;
 
-                last = run(runner, &filter, vars.clone(), input, |output| {
-                    write(tmp.as_file_mut(), writer, &output)
+                last = buffered(tmp.as_file_mut(), |file| {
+                    let write = |output| write(file, writer, &output);
+                    run(runner, &filter, vars.clone(), input, write)
                 })?;
 
                 // replace the input file with the temporary file
