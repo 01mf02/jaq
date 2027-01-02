@@ -157,13 +157,13 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
     let runner = &cli.runner();
     let writer = &runner.writer;
 
-    let tmp = cli.output_file.as_ref().map(|file| {
-        let location = file.parent().unwrap();
-        let tmp = tempfile::Builder::new().prefix("jaq").tempfile_in(location);
-        tmp.map(|tmp| (file, tmp))
-    });
-    let mut tmp = tmp.transpose()?;
-    let mut output_file = tmp.as_mut().map(|(_file, tmp)| tmp.as_file_mut());
+    // create a temporary file in same directory as target file
+    let mk_tmp = |path: &Path| {
+        let location = path.parent().unwrap();
+        tempfile::Builder::new().prefix("jaq").tempfile_in(location)
+    };
+    let mut output_tmp = cli.output_file.as_deref().map(mk_tmp).transpose()?;
+    let mut output_file = output_tmp.as_mut().map(|tmp| tmp.as_file_mut());
 
     let unwrap_or_json = |fmt: Option<Format>| fmt.unwrap_or_default();
     let last = if cli.files.is_empty() {
@@ -191,34 +191,29 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
             let inputs = read::parse(format, &bytes, s, cli.slurp);
             let input = (&input_filename, inputs);
 
-            if cli.in_place {
-                // create a temporary file where output is written to
-                let location = path.parent().unwrap();
-                let mut tmp = tempfile::Builder::new()
-                    .prefix("jaq")
-                    .tempfile_in(location)?;
+            let mut input_tmp = cli.in_place.then(|| mk_tmp(path)).transpose()?;
+            let file = match &mut input_tmp {
+                Some(tmp) => Some(tmp.as_file_mut()),
+                None => output_file.as_deref_mut(),
+            };
 
-                last = buffered(tmp.as_file_mut(), |file| {
-                    let write = |output| write(file, writer, &output);
-                    run(runner, &filter, vars.clone(), input, write)
-                })?;
+            last = with_output(out, file, |out| {
+                let write = |v| write(out, writer, &v);
+                run(runner, &filter, vars.clone(), input, write)
+            })?;
 
-                // replace the input file with the temporary file
+            // replace the input file with the temporary file
+            if let Some(tmp) = input_tmp {
                 std::mem::drop(bytes);
                 let perms = std::fs::metadata(path)?.permissions();
                 tmp.persist(path).map_err(|e| Error::Io(None, e.into()))?;
                 std::fs::set_permissions(path, perms)?;
-            } else {
-                last = with_output(out, output_file.as_deref_mut(), |out| {
-                    let write = |v| write(out, writer, &v);
-                    run(runner, &filter, vars.clone(), input, write)
-                })?;
             }
         }
         last
     };
 
-    if let Some((path, tmp)) = tmp {
+    if let (Some(path), Some(tmp)) = (&cli.output_file, output_tmp) {
         tmp.persist(path).map_err(|e| Error::Io(None, e.into()))?;
     }
 
