@@ -126,13 +126,15 @@ fn buffered<T, E: From<io::Error>>(
 fn with_output<T, E: From<io::Error>>(
     stdout: &mut io::Stdout,
     file: Option<&mut std::fs::File>,
+    unbuffered: bool,
     f: impl FnOnce(&mut dyn Write) -> Result<T, E>,
 ) -> Result<T, E> {
     use std::io::IsTerminal;
     match file {
-        None if stdout.is_terminal() => f(&mut stdout.lock()),
+        None if stdout.is_terminal() || unbuffered => f(&mut stdout.lock()),
+        Some(file) if unbuffered => f(file),
+        None => buffered(stdout, f),
         Some(file) => buffered(file, f),
-        None => buffered(&mut stdout.lock(), f),
     }
 }
 
@@ -174,7 +176,7 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
         let s = read::read_string(format, inp.lock())?;
         let inputs = read::read(format, inp.lock(), &s, cli.slurp);
         let input = (&input_filename, inputs);
-        with_output(out, output_file, |out| {
+        with_output(out, output_file, cli.unbuffered, |out| {
             run(runner, &filter, vars, input, |v| write(out, writer, &v))
         })?
     } else {
@@ -197,7 +199,7 @@ fn real_main(cli: &Cli, inp: &mut io::Stdin, out: &mut io::Stdout) -> Result<Exi
                 None => output_file.as_deref_mut(),
             };
 
-            last = with_output(out, file, |out| {
+            last = with_output(out, file, cli.unbuffered, |out| {
                 let write = |v| write(out, writer, &v);
                 run(runner, &filter, vars.clone(), input, write)
             })?;

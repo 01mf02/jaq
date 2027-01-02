@@ -384,6 +384,23 @@ $ echo [1, [2]] | jaq       | jaq -Rs
 
 Use _N_ spaces for indentation (default: 2).
 
+### `--unbuffered`
+
+Do not buffer write operations.
+
+By default, jaq buffers write operations
+when writing to files and
+when writing to standard output if it is not a terminal (TTY).
+That can be undesired, especially when piping the output of jaq.
+For example:
+
+```
+# prints three numbers at once after three seconds
+(for i in 1 2 3; do echo $i; sleep 1; done) | jaq | cat
+# prints one number per second
+(for i in 1 2 3; do echo $i; sleep 1; done) | jaq --unbuffered | cat
+```
+
 ### `NO_COLOR`
 
 If the environment variable `NO_COLOR` is set to a non-empty value, then
@@ -632,7 +649,6 @@ Print jaq version.
 The following command-line options are supported by `jq`, but not by jaq:
 
 - `--ascii-output`, `-a`
-- `--unbuffered`
 - `--stream`
 - `--stream-errors`
 - `--seq`
