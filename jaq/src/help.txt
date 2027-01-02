@@ -24,6 +24,7 @@ Output options:
   -M, --monochrome-output   Do not color output
       --tab                 Use tabs for indentation rather than spaces
       --indent <N>          Use N spaces for indentation [default: 2]
+      --unbuffered          Do not buffer write operations
       --to <FORMAT>         Write output in given format, e.g. cbor
   -o, --output <FILE>       Write output to given file
 

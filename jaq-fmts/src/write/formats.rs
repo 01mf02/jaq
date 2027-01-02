@@ -35,20 +35,32 @@ pub fn write(w: &mut dyn Write, writer: &Writer, val: &Val) -> Result {
         (_, Format::LogFmt) => map_err_to_string(logfmt::Row::try_from(val))?.write(w)?,
     };
 
-    w.write_all(match format {
+    let end: &[u8] = match format {
         Format::Cbor | Format::Toml => b"",
+        Format::Yaml | Format::LogFmt | Format::Csv | Format::Tsv => b"\n",
+        Format::Json | Format::Raw | Format::Raw0 | Format::Xml if *join => b"",
+        Format::Json | Format::Raw | Format::Xml => b"\n",
         Format::Raw0 => b"\0",
-        Format::Yaml | Format::Csv | Format::Tsv => b"\n",
-        _ if *join => b"",
-        _ => b"\n",
-    })?;
+    };
+
+    w.write_all(end)?;
 
     if yaml_doc {
         // end of YAML document
         writeln!(w, "...")?;
     }
 
+    // consoles usually flush when printing "\n"
+    // if we did not print "\n" at the end, flush manually
     // when running `jaq -jn '"prompt> " | (., input)'`,
     // this flush is necessary to make "prompt> " appear first
-    w.flush()
+    if end == b"\n" {
+        // this case is critical when writing to files; e.g.,
+        // `seq 1000 | strace -ce trace=write jaq  > foo` and
+        // `seq 1000 | strace -ce trace=write jaq -o foo`
+        // both show a single `write` syscall due to not flushing here
+        Ok(())
+    } else {
+        w.flush()
+    }
 }

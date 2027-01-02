@@ -1,4 +1,4 @@
-use crate::{filter, with_stdout, write, Error, ErrorColor, Runner, Val};
+use crate::{filter, write, Error, ErrorColor, Runner, Val};
 use jaq_all::data::{Ctx, Data, DataKind};
 use jaq_all::jaq_core::native::{self, v, Filter, Fun};
 use jaq_all::jaq_core::{Exn, RunPtr, Vars};
@@ -42,13 +42,13 @@ fn eval(data: &Data, code: String, input: Val) -> Result<(), Error> {
     };
     let ctx = Ctx::new(&data, vars);
 
-    with_stdout(&mut std::io::stdout(), |out| {
-        filter.id.run((ctx, input)).try_for_each(|v| {
-            let halt = |e: Exn<_>| Error::Halt(e.get_halt().ok().unwrap());
-            let v = v.map_err(|e| e.get_err().map_or_else(halt, Error::Jaq))?;
-            Ok(write(out, &data.runner.writer, &v)?)
-        })
-    })
+    let stdout = &mut std::io::stdout().lock();
+    for v in filter.id.run((ctx, input)) {
+        let halt = |e: Exn<_>| Error::Halt(e.get_halt().ok().unwrap());
+        let v = v.map_err(|e| e.get_err().map_or_else(halt, Error::Jaq))?;
+        write(stdout, &data.runner.writer, &v)?;
+    }
+    Ok(())
 }
 
 fn repl_with(runner: &Runner, depth: usize, f: impl Fn(String)) -> Result<(), ReadlineError> {

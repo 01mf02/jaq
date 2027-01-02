@@ -28,6 +28,7 @@ pub struct Cli {
     monochrome_output: bool,
     tab: bool,
     indent: Option<usize>,
+    pub unbuffered: bool,
 
     // Compilation options
     pub from_file: bool,
@@ -109,6 +110,7 @@ impl Cli {
             "indent" => {
                 self.indent = Some(args.next().and_then(int).ok_or(Error::Int("--indent"))?)
             }
+            "unbuffered" => self.unbuffered = true,
             "from-file" => self.short('f', args)?,
             "library-path" => self.short('L', args)?,
             "arg" => {
